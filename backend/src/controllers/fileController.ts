@@ -216,7 +216,11 @@ export const restoreFile = async (req: AuthRequest, res: Response): Promise<void
   }
 };
 
+// In-memory set for active upload locks to guarantee simultaneous uploads don't collide
+const activeUploadLocks = new Set<string>();
+
 export const uploadFile = async (req: AuthRequest, res: Response): Promise<void> => {
+  let lockKey: string | null = null;
   try {
     const userId = req.user?.userId;
     if (!userId) {
@@ -224,13 +228,16 @@ export const uploadFile = async (req: AuthRequest, res: Response): Promise<void>
       return;
     }
 
-    const { folder } = req.body;
+    const { folder, name: customName, replace } = req.body;
     const file = req.file;
 
     if (!file) {
       res.status(400).json({ message: 'No file uploaded' });
       return;
     }
+
+    const uploadName = (customName || file.originalname).trim();
+    const shouldReplace = replace === 'true' || replace === true;
 
     let fileOwner = userId;
 
@@ -248,13 +255,89 @@ export const uploadFile = async (req: AuthRequest, res: Response): Promise<void>
       fileOwner = folderDoc.owner.toString();
     }
 
+    const targetFolder = folder && folder !== 'null' ? folder : null;
+    lockKey = `${fileOwner}:${targetFolder || 'root'}:${uploadName}`;
+
+    // Concurrency guard: Check if another simultaneous request is currently uploading this exact filename
+    if (activeUploadLocks.has(lockKey)) {
+      res.status(409).json({
+        code: 'DUPLICATE_FILE',
+        message: `File already exists. '${uploadName}' is currently being uploaded in this folder.`,
+        fileName: uploadName
+      });
+      return;
+    }
+    activeUploadLocks.add(lockKey);
+
+    // Database duplicate check: Check if an active file with this name already exists in the destination folder
+    const existingFile = await File.findOne({
+      owner: fileOwner,
+      folder: targetFolder,
+      name: uploadName,
+      isTrashed: false
+    }).select('+storagePath');
+
+    if (existingFile && !shouldReplace) {
+      res.status(409).json({
+        code: 'DUPLICATE_FILE',
+        message: `File already exists. '${uploadName}' already exists in this folder.`,
+        fileName: uploadName,
+        existingFileId: existingFile._id
+      });
+      return;
+    }
+
+    // If replacement requested, replace the storage object and update metadata
+    if (existingFile && shouldReplace) {
+      let storagePath: string;
+      let size: number;
+      try {
+        const uploadResult = await storageService.uploadFile({
+          userId,
+          originalName: uploadName,
+          mimeType: file.mimetype,
+          buffer: file.buffer,
+        });
+        storagePath = uploadResult.storagePath;
+        size = uploadResult.size;
+      } catch (storageError) {
+        console.error('Storage Upload Error:', storageError);
+        res.status(500).json({ message: 'Failed to upload replacement file' });
+        return;
+      }
+
+      const oldStoragePath = existingFile.storagePath;
+      existingFile.size = size;
+      existingFile.mimeType = file.mimetype;
+      existingFile.storagePath = storagePath;
+      await existingFile.save();
+
+      if (oldStoragePath && oldStoragePath !== storagePath) {
+        try {
+          await storageService.deleteFile(oldStoragePath);
+        } catch (cleanupErr) {
+          console.warn('Old file cleanup error:', cleanupErr);
+        }
+      }
+
+      await Activity.create({
+        user: userId,
+        type: 'file_uploaded',
+        file: existingFile._id,
+        metadata: { name: existingFile.name, size, replaced: true }
+      });
+
+      res.status(200).json(existingFile);
+      return;
+    }
+
     // Upload to local storage
     let storagePath: string;
     let size: number;
     try {
       const uploadResult = await storageService.uploadFile({
         userId,
-        originalName: file.originalname,
+        originalName: uploadName,
         mimeType: file.mimetype,
         buffer: file.buffer,
       });
@@ -269,9 +352,9 @@ export const uploadFile = async (req: AuthRequest, res: Response): Promise<void>
     // Create MongoDB record
     try {
       const newFile = await File.create({
-        name: file.originalname,
+        name: uploadName,
         owner: fileOwner,
-        folder: folder && folder !== 'null' ? folder : null,
+        folder: targetFolder,
         size,
         mimeType: file.mimetype,
         storagePath,
@@ -298,6 +381,10 @@ export const uploadFile = async (req: AuthRequest, res: Response): Promise<void>
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Server error' });
+  } finally {
+    if (lockKey) {
+      activeUploadLocks.delete(lockKey);
+    }
   }
 };
 

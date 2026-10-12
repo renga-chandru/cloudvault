@@ -14,8 +14,8 @@ export default function Storage() {
 
   if (isLoading && (!storage || storage.totalBytes === 0)) {
     return (
-      <div className="flex-1 flex items-center justify-center min-h-[60vh]">
-        <CloudVaultLoader size={80} label="Loading storage analytics..." />
+      <div className="flex-1 flex items-center justify-center min-h-[50vh] py-24">
+        <CloudVaultLoader size={76} label="Loading storage analytics..." />
       </div>
     );
   }

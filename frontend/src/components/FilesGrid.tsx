@@ -280,8 +280,8 @@ export default function FilesGrid({ drive, emptyState }: FilesGridProps) {
 
       {/* Main Content Area */}
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-20" aria-live="polite">
-          <CloudVaultLoader size={64} />
+        <div className="flex flex-col items-center justify-center py-24 min-h-[50vh]" aria-live="polite">
+          <CloudVaultLoader size={76} label="Loading files and folders..." />
           <span className="sr-only">Loading files and folders...</span>
         </div>
       ) : totalItems === 0 ? (

@@ -17,6 +17,7 @@ export interface TransferTask {
   progress: number; // 0 to 100
   state: TransferState;
   error?: string;
+  isDuplicate?: boolean;
   cancelSource?: CancelTokenSource;
   speedBps?: number;
   startedAt?: number;
@@ -31,6 +32,8 @@ interface TransferStoreState {
   uploadFiles: (files: FileList | File[], folderId?: string | null, onComplete?: () => void) => Promise<void>;
   downloadFile: (file: { id: string; name: string; size?: number }) => Promise<void>;
   retryTask: (id: string) => Promise<void>;
+  replaceDuplicate: (id: string, onComplete?: () => void) => Promise<void>;
+  renameDuplicate: (id: string, newName: string, onComplete?: () => void) => Promise<void>;
   cancelTask: (id: string) => void;
   dismissTask: (id: string) => void;
   clearCompleted: () => void;
@@ -151,13 +154,16 @@ export const useTransferStore = create<TransferStoreState>((set, get) => ({
               )
             }));
           } else {
+            const isDuplicate = error.response?.status === 409 || error.response?.data?.code === 'DUPLICATE_FILE';
+            const errorMsg = error.response?.data?.message || (isDuplicate ? `File already exists. '${task.fileName}' already exists in this folder.` : 'Upload failed');
             set((state) => ({
               tasks: state.tasks.map((t) =>
                 t.id === task.id
                   ? {
                       ...t,
                       state: 'ERROR',
-                      error: error.response?.data?.message || 'Upload failed'
+                      error: errorMsg,
+                      isDuplicate
                     }
                   : t
               )
@@ -271,6 +277,220 @@ export const useTransferStore = create<TransferStoreState>((set, get) => ({
     }
   },
 
+  replaceDuplicate: async (id: string, onComplete?: () => void) => {
+    const task = get().tasks.find((t) => t.id === id);
+    if (!task || !task.file) return;
+
+    const token = localStorage.getItem('token');
+    const cancelSource = axios.CancelToken.source();
+
+    set((state) => ({
+      tasks: state.tasks.map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              state: 'UPLOADING',
+              progress: 0,
+              error: undefined,
+              isDuplicate: false,
+              cancelSource,
+              startedAt: Date.now()
+            }
+          : t
+      )
+    }));
+
+    const formData = new FormData();
+    formData.append('file', task.file);
+    if (task.folderId) formData.append('folder', task.folderId);
+    formData.append('name', task.fileName);
+    formData.append('replace', 'true');
+
+    let lastLoaded = 0;
+    let lastTime = Date.now();
+
+    try {
+      await axios.post('http://localhost:3000/api/files/upload', formData, {
+        headers: {
+          Authorization: token ? `Bearer ${token}` : '',
+          'Content-Type': 'multipart/form-data'
+        },
+        cancelToken: cancelSource.token,
+        onUploadProgress: (progressEvent) => {
+          const loaded = progressEvent.loaded;
+          const total = progressEvent.total || task.fileSize || 1;
+          const now = Date.now();
+          const elapsedSec = (now - lastTime) / 1000;
+          let speed = 0;
+          if (elapsedSec > 0.3) {
+            speed = Math.round((loaded - lastLoaded) / elapsedSec);
+            lastLoaded = loaded;
+            lastTime = now;
+          }
+          const rawPercentage = Math.round((loaded * 100) / total);
+          const progress = Math.min(99, Math.max(0, rawPercentage));
+
+          set((state) => ({
+            tasks: state.tasks.map((t) =>
+              t.id === id
+                ? {
+                    ...t,
+                    bytesTransferred: loaded,
+                    totalBytes: total,
+                    progress,
+                    speedBps: speed > 0 ? speed : t.speedBps
+                  }
+                : t
+            )
+          }));
+        }
+      });
+
+      set((state) => ({
+        tasks: state.tasks.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                state: 'SUCCESS',
+                progress: 100,
+                bytesTransferred: t.totalBytes
+              }
+            : t
+        )
+      }));
+
+      if (onComplete) onComplete();
+    } catch (error: any) {
+      if (axios.isCancel(error)) {
+        set((state) => ({
+          tasks: state.tasks.map((t) =>
+            t.id === id ? { ...t, state: 'CANCELED', progress: 0 } : t
+          )
+        }));
+      } else {
+        set((state) => ({
+          tasks: state.tasks.map((t) =>
+            t.id === id
+              ? {
+                  ...t,
+                  state: 'ERROR',
+                  error: error.response?.data?.message || 'Replace upload failed'
+                }
+              : t
+          )
+        }));
+      }
+    }
+  },
+
+  renameDuplicate: async (id: string, newName: string, onComplete?: () => void) => {
+    const task = get().tasks.find((t) => t.id === id);
+    if (!task || !task.file) return;
+
+    const token = localStorage.getItem('token');
+    const cancelSource = axios.CancelToken.source();
+
+    set((state) => ({
+      tasks: state.tasks.map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              fileName: newName,
+              state: 'UPLOADING',
+              progress: 0,
+              error: undefined,
+              isDuplicate: false,
+              cancelSource,
+              startedAt: Date.now()
+            }
+          : t
+      )
+    }));
+
+    const formData = new FormData();
+    formData.append('file', task.file);
+    if (task.folderId) formData.append('folder', task.folderId);
+    formData.append('name', newName);
+
+    let lastLoaded = 0;
+    let lastTime = Date.now();
+
+    try {
+      await axios.post('http://localhost:3000/api/files/upload', formData, {
+        headers: {
+          Authorization: token ? `Bearer ${token}` : '',
+          'Content-Type': 'multipart/form-data'
+        },
+        cancelToken: cancelSource.token,
+        onUploadProgress: (progressEvent) => {
+          const loaded = progressEvent.loaded;
+          const total = progressEvent.total || task.fileSize || 1;
+          const now = Date.now();
+          const elapsedSec = (now - lastTime) / 1000;
+          let speed = 0;
+          if (elapsedSec > 0.3) {
+            speed = Math.round((loaded - lastLoaded) / elapsedSec);
+            lastLoaded = loaded;
+            lastTime = now;
+          }
+          const rawPercentage = Math.round((loaded * 100) / total);
+          const progress = Math.min(99, Math.max(0, rawPercentage));
+
+          set((state) => ({
+            tasks: state.tasks.map((t) =>
+              t.id === id
+                ? {
+                    ...t,
+                    bytesTransferred: loaded,
+                    totalBytes: total,
+                    progress,
+                    speedBps: speed > 0 ? speed : t.speedBps
+                  }
+                : t
+            )
+          }));
+        }
+      });
+
+      set((state) => ({
+        tasks: state.tasks.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                state: 'SUCCESS',
+                progress: 100,
+                bytesTransferred: t.totalBytes
+              }
+            : t
+        )
+      }));
+
+      if (onComplete) onComplete();
+    } catch (error: any) {
+      if (axios.isCancel(error)) {
+        set((state) => ({
+          tasks: state.tasks.map((t) =>
+            t.id === id ? { ...t, state: 'CANCELED', progress: 0 } : t
+          )
+        }));
+      } else {
+        const isDuplicate = error.response?.status === 409 || error.response?.data?.code === 'DUPLICATE_FILE';
+        set((state) => ({
+          tasks: state.tasks.map((t) =>
+            t.id === id
+              ? {
+                  ...t,
+                  state: 'ERROR',
+                  error: error.response?.data?.message || (isDuplicate ? `File already exists. '${newName}' already exists in this folder.` : 'Upload failed'),
+                  isDuplicate
+                }
+              : t
+          )
+        }));
+      }
+    }
+  },
+
   cancelTask: (id: string) => {
     const task = get().tasks.find((t) => t.id === id);
     if (task && task.cancelSource) {
@@ -307,3 +527,8 @@ export const useTransferStore = create<TransferStoreState>((set, get) => ({
     });
   }
 }));
+
+if (typeof window !== 'undefined') {
+  (window as any).__TRANSFER_STORE__ = useTransferStore;
+}
+

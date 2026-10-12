@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { File } from '../models/File';
 import { Folder } from '../models/Folder';
 import { Share } from '../models/Share';
@@ -10,6 +11,7 @@ export const getEffectivePermission = async (
   resourceType: 'file' | 'folder',
   allowTrashed: boolean = false
 ): Promise<PermissionLevel> => {
+  if (!resourceId || !mongoose.Types.ObjectId.isValid(resourceId)) return 'none';
   if (resourceType === 'file') {
     const file = await File.findById(resourceId);
     if (!file || (!allowTrashed && file.isTrashed)) return 'none';
@@ -34,6 +36,7 @@ const getFolderPermissionRecursive = async (
   folderId: string,
   allowTrashed: boolean = false
 ): Promise<PermissionLevel> => {
+  if (!folderId || !mongoose.Types.ObjectId.isValid(folderId)) return 'none';
   const folder = await Folder.findById(folderId);
   if (!folder || (!allowTrashed && folder.isTrashed)) return 'none';
   if (folder.owner.toString() === userId) return 'owner';

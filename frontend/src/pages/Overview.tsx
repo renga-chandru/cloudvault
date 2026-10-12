@@ -20,14 +20,25 @@ function getRelativeTime(dateStr: string, currentTime: number): string {
   return `${diffDays}d ago`;
 }
 
+import { getTimeGreeting } from '../utils/greeting';
+
 export default function Overview({ mode = 'overview' }: { mode?: string }) {
   const drive = useCloudDrive({ mode });
   const [currentTime] = useState(() => Date.now());
   const [isMounted, setIsMounted] = useState(false);
+  const [greeting, setGreeting] = useState(() => getTimeGreeting());
 
   useEffect(() => {
     const timer = setTimeout(() => setIsMounted(true), 60);
     return () => clearTimeout(timer);
+  }, []);
+
+  // Update greeting dynamically if the dashboard crosses greeting boundaries while open
+  useEffect(() => {
+    const update = () => setGreeting(getTimeGreeting());
+    update();
+    const interval = setInterval(update, 30000);
+    return () => clearInterval(interval);
   }, []);
 
   const {
@@ -39,8 +50,8 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
 
   if (isLoading && !analytics) {
     return (
-      <div className="flex-1 flex items-center justify-center min-h-[60vh]">
-        <CloudVaultLoader size={80} />
+      <div className="flex-1 flex items-center justify-center min-h-[50vh] py-24">
+        <CloudVaultLoader size={76} label="Loading dashboard telemetry..." />
       </div>
     );
   }
@@ -93,7 +104,7 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
       {/* Header */}
       <div className="flex flex-col gap-1 mb-6 p-2">
         <h1 className="font-headline-xl text-headline-xl text-on-surface tracking-tight mt-4 animate-in slide-in-from-left-4 duration-500">
-          Good morning, {firstName}
+          {greeting}, {firstName}
         </h1>
         <p className="font-body-md text-body-md text-on-surface-variant animate-in slide-in-from-left-4 duration-500 delay-100">
           Here is what is happening with your CloudVault storage space.

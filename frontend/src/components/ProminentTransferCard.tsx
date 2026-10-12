@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTransferStore, type TransferTask } from '../store/transferStore';
 import CloudVaultLoader from './CloudVaultLoader';
 
@@ -11,6 +11,9 @@ function formatBytes(bytes: number): string {
 }
 
 export default function ProminentTransferCard() {
+  const [renamingTaskId, setRenamingTaskId] = useState<string | null>(null);
+  const [customNameInput, setCustomNameInput] = useState('');
+
   const {
     tasks,
     isProminentCardOpen,
@@ -20,7 +23,9 @@ export default function ProminentTransferCard() {
     cancelTask,
     dismissTask,
     clearCompleted,
-    retryTask
+    retryTask,
+    replaceDuplicate,
+    renameDuplicate
   } = useTransferStore();
 
   if (tasks.length === 0 || !isProminentCardOpen) return null;
@@ -41,6 +46,7 @@ export default function ProminentTransferCard() {
   const isCompleted = activeTask.state === 'SUCCESS';
   const isError = activeTask.state === 'ERROR';
   const isCanceled = activeTask.state === 'CANCELED';
+  const isDuplicate = isError && (activeTask.isDuplicate || (activeTask.error && activeTask.error.includes('already exists')));
 
   const loaderStatus = isCompleted ? 'success' : isError ? 'error' : isCanceled ? 'cancelled' : 'loading';
 
@@ -54,10 +60,14 @@ export default function ProminentTransferCard() {
       {/* Top Header */}
       <div className="flex items-center justify-between px-5 py-3.5 bg-surface-container/80 border-b border-surface-container-highest/60">
         <div className="flex items-center gap-2.5">
-          <div className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse" />
+          <div className={`w-2.5 h-2.5 rounded-full ${isDuplicate ? 'bg-warning animate-pulse' : isError ? 'bg-error' : isCompleted ? 'bg-primary' : 'bg-primary animate-pulse'}`} />
           <span id="transfer-modal-title" className="font-headline-sm text-body-sm font-semibold text-on-surface">
             {activeCount > 0
               ? `${isUpload ? 'Uploading' : 'Transferring'} (${activeCount} active)`
+              : isDuplicate
+              ? 'File Conflict'
+              : isError
+              ? 'Transfer Alert'
               : 'Transfers Complete'}
           </span>
           <span className="font-label-mono text-caption text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full">
@@ -174,25 +184,106 @@ export default function ProminentTransferCard() {
           )}
 
           {isError && (
-            <div className="flex flex-col items-center gap-2">
-              <span className="text-error text-caption font-medium max-w-[280px]">
-                {activeTask.error || 'Transfer failed'}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => retryTask(activeTask.id)}
-                  className="px-3 py-1 rounded-lg text-caption bg-primary/20 text-primary hover:bg-primary/30 border border-primary/30 transition-colors flex items-center gap-1"
-                >
-                  <span className="material-symbols-outlined text-[14px]">refresh</span>
-                  Retry
-                </button>
-                <button
-                  onClick={() => dismissTask(activeTask.id)}
-                  className="px-3 py-1 rounded-lg text-caption bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
-                >
-                  Dismiss
-                </button>
-              </div>
+            <div className="flex flex-col items-center gap-2.5 w-full">
+              {isDuplicate ? (
+                <div className="flex flex-col items-center gap-2.5 w-full">
+                  <div className="flex flex-col items-center text-center px-1">
+                    <span className="font-headline-sm text-body-sm font-semibold text-warning flex items-center gap-1.5 mb-0.5">
+                      <span className="material-symbols-outlined text-[18px]">warning</span>
+                      File already exists
+                    </span>
+                    <p className="font-body-sm text-caption text-on-surface-variant max-w-[290px]">
+                      '{activeTask.fileName}' already exists in this folder.
+                    </p>
+                  </div>
+
+                  {renamingTaskId === activeTask.id ? (
+                    <div className="flex flex-col items-center gap-2 w-full max-w-[280px]">
+                      <input
+                        type="text"
+                        value={customNameInput}
+                        onChange={(e) => setCustomNameInput(e.target.value)}
+                        placeholder="New file name"
+                        className="w-full px-3 py-1.5 text-body-sm bg-surface-container-high border border-primary/40 rounded-xl text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+                        autoFocus
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            if (customNameInput.trim()) {
+                              renameDuplicate(activeTask.id, customNameInput.trim());
+                              setRenamingTaskId(null);
+                            }
+                          }}
+                          className="px-3 py-1 rounded-xl text-caption font-semibold bg-primary text-on-primary hover:bg-primary-hover transition-colors"
+                        >
+                          Save & Upload
+                        </button>
+                        <button
+                          onClick={() => setRenamingTaskId(null)}
+                          className="px-3 py-1 rounded-xl text-caption bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
+                        >
+                          Back
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center gap-2 flex-wrap">
+                      <button
+                        onClick={() => replaceDuplicate(activeTask.id)}
+                        className="px-3 py-1.5 rounded-xl text-caption font-semibold bg-error/15 text-error hover:bg-error/25 border border-error/30 transition-all flex items-center gap-1"
+                        title="Replace existing file in this folder"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">sync</span>
+                        Replace
+                      </button>
+                      <button
+                        onClick={() => {
+                          const parts = activeTask.fileName.split('.');
+                          const ext = parts.length > 1 ? '.' + parts.pop() : '';
+                          const base = parts.join('.');
+                          const suggested = `${base} (1)${ext}`;
+                          setRenamingTaskId(activeTask.id);
+                          setCustomNameInput(suggested);
+                        }}
+                        className="px-3 py-1.5 rounded-xl text-caption font-semibold bg-primary/15 text-primary hover:bg-primary/25 border border-primary/30 transition-all flex items-center gap-1"
+                        title="Rename file and upload"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">edit</span>
+                        Rename
+                      </button>
+                      <button
+                        onClick={() => dismissTask(activeTask.id)}
+                        className="px-3 py-1.5 rounded-xl text-caption font-medium bg-surface-container text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high border border-surface-container-highest transition-colors"
+                        title="Cancel this upload"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <span className="text-error text-caption font-medium max-w-[280px]">
+                    {activeTask.error || 'Transfer failed'}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => retryTask(activeTask.id)}
+                      className="px-3 py-1 rounded-lg text-caption bg-primary/20 text-primary hover:bg-primary/30 border border-primary/30 transition-colors flex items-center gap-1"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">refresh</span>
+                      Retry
+                    </button>
+                    <button
+                      onClick={() => dismissTask(activeTask.id)}
+                      className="px-3 py-1 rounded-lg text-caption bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
 

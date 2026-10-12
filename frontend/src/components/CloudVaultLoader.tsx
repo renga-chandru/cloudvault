@@ -36,7 +36,7 @@ export default function CloudVaultLoader({
   const radius = 44;
   const circumference = 2 * Math.PI * radius; // ~276.46
   
-  const isDeterminate = progress !== null && progress !== undefined && status !== 'cancelled';
+  const isDeterminate = progress !== null && progress !== undefined && status !== 'cancelled' && status !== 'error';
   const clampedProgress = isDeterminate ? Math.min(100, Math.max(0, progress)) : 0;
   const strokeDashoffset = circumference - (circumference * clampedProgress) / 100;
 
@@ -134,14 +134,16 @@ export default function CloudVaultLoader({
           )}
         </svg>
 
-        {/* Centered CloudVault logo - clearly visible inside the ring */}
+        {/* Centered CloudVault logo - circularly cropped to eliminate square background and preserve artwork */}
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <img 
-            src="/assets/logo.svg" 
-            alt="CloudVault" 
-            className="w-[52%] h-[52%] object-contain drop-shadow-md select-none" 
-            draggable={false}
-          />
+          <div className="w-[68%] h-[68%] rounded-full overflow-hidden bg-[#080C11] border border-primary/25 shadow-[inset_0_0_10px_rgba(0,0,0,0.85),0_0_8px_rgba(0,229,255,0.2)] flex items-center justify-center">
+            <img 
+              src="/assets/logo.svg" 
+              alt="CloudVault" 
+              className="w-full h-full object-contain scale-[1.02] select-none pointer-events-none" 
+              draggable={false}
+            />
+          </div>
         </div>
       </div>
 

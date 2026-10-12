@@ -38,7 +38,7 @@ export interface Breadcrumb {
 
 export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
   const { user, token } = useAuthStore();
-  const firstName = user?.name?.split(' ')[0] || 'User';
+  const firstName = user?.name?.split(' ')[0] || user?.email?.split('@')[0] || 'there';
   
   const [storage, setStorage] = useState({ totalBytes: 0, breakdown: { documents: 0, images: 0, videos: 0, other: 0 }});
   const [activities, setActivities] = useState<any[]>([]);

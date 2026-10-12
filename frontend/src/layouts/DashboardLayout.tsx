@@ -94,7 +94,7 @@ export default function DashboardLayout() {
         />
         <main className="flex-1 pt-16 w-full px-4 sm:px-6 lg:px-8 py-6">
           <div className="flex flex-col w-full gap-y-6 max-w-[1480px] mx-auto pb-16">
-            {isNavigating ? (
+            {isNavigating && (
               <div 
                 className="flex flex-col items-center justify-center min-h-[50vh] py-24 animate-in fade-in duration-200 select-none"
                 aria-live="polite"
@@ -105,11 +105,10 @@ export default function DashboardLayout() {
                   variant="inline"
                 />
               </div>
-            ) : (
-              <div className="animate-in fade-in duration-200">
-                <Outlet />
-              </div>
             )}
+            <div className={isNavigating ? 'hidden' : 'animate-in fade-in duration-200'}>
+              <Outlet />
+            </div>
           </div>
         </main>
       </div>
