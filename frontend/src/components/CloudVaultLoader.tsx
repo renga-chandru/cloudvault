@@ -11,8 +11,8 @@ export interface CloudVaultLoaderProps {
   label?: string;
   /** Secondary label or byte telemetry (e.g. "4.2 MB / 10.5 MB") */
   sublabel?: string;
-  /** Visual presentation variant: 'inline' | 'page' | 'fullscreen' | 'overlay' */
-  variant?: 'inline' | 'page' | 'fullscreen' | 'overlay';
+  /** Visual presentation variant: 'inline' | 'page' | 'fullscreen' | 'overlay' | 'prominent' */
+  variant?: 'inline' | 'page' | 'fullscreen' | 'overlay' | 'prominent';
   /** Optional extra classes */
   className?: string;
   /** Accessible description */
@@ -40,11 +40,20 @@ export default function CloudVaultLoader({
   const clampedProgress = isDeterminate ? Math.min(100, Math.max(0, progress)) : 0;
   const strokeDashoffset = circumference - (circumference * clampedProgress) / 100;
 
-  // Determine stroke color based on status
+  // Determine stroke color and glow filter based on status
   let strokeColor = '#00E5FF'; // CloudVault Primary Cyan
-  if (status === 'error') strokeColor = '#EF4444';
-  else if (status === 'cancelled') strokeColor = '#94A3B8';
-  else if (status === 'success') strokeColor = '#00E5FF';
+  let filterGlow = 'drop-shadow(0 0 8px rgba(0, 229, 255, 0.8)) drop-shadow(0 0 16px rgba(0, 229, 255, 0.4))';
+  
+  if (status === 'error') {
+    strokeColor = '#EF4444';
+    filterGlow = 'drop-shadow(0 0 8px rgba(239, 68, 68, 0.8)) drop-shadow(0 0 16px rgba(239, 68, 68, 0.4))';
+  } else if (status === 'cancelled') {
+    strokeColor = '#94A3B8';
+    filterGlow = 'none';
+  } else if (status === 'success') {
+    strokeColor = '#00E5FF';
+    filterGlow = 'drop-shadow(0 0 10px rgba(0, 229, 255, 0.9)) drop-shadow(0 0 20px rgba(0, 229, 255, 0.5))';
+  }
 
   // Base container layout classes depending on variant
   let containerVariantClasses = 'inline-flex flex-col items-center justify-center';
@@ -54,6 +63,8 @@ export default function CloudVaultLoader({
     containerVariantClasses = 'fixed inset-0 z-50 flex flex-col items-center justify-center bg-surface/90 backdrop-blur-md animate-in fade-in duration-200';
   } else if (variant === 'overlay') {
     containerVariantClasses = 'absolute inset-0 z-30 flex flex-col items-center justify-center bg-surface-container-lowest/80 backdrop-blur-sm rounded-2xl animate-in fade-in duration-200';
+  } else if (variant === 'prominent') {
+    containerVariantClasses = 'flex flex-col items-center justify-center bg-surface-container-low/95 border border-outline-variant/60 rounded-3xl p-8 shadow-2xl backdrop-blur-xl max-w-sm w-full mx-auto animate-in zoom-in-95 duration-200';
   }
 
   const accessibleText = ariaLabel || label || (isDeterminate ? `${Math.round(clampedProgress)}% completed` : 'Loading CloudVault...');
@@ -65,11 +76,16 @@ export default function CloudVaultLoader({
       aria-label={accessibleText}
       aria-live="polite"
     >
-      {/* Outer circular ring with centered CloudVault logo */}
+      {/* Outer circular ring with centered CloudVault logo and cyan neon glow */}
       <div 
         className="relative flex items-center justify-center shrink-0 select-none" 
         style={{ width: size, height: size }}
       >
+        {/* Subtle ambient cyan radial glow behind logo */}
+        <div 
+          className="absolute inset-0 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,229,255,0.18),transparent_72%)] pointer-events-none motion-reduce:hidden" 
+        />
+
         <svg 
           viewBox="0 0 100 100" 
           className="w-full h-full transform" 
@@ -81,13 +97,13 @@ export default function CloudVaultLoader({
             cx="50" 
             cy="50" 
             r={radius} 
-            stroke="rgba(36, 46, 61, 0.55)" 
+            stroke="rgba(36, 46, 61, 0.65)" 
             strokeWidth="3.5" 
             fill="none" 
           />
 
           {isDeterminate ? (
-            /* Behavior Two: Determinate Progress Ring (Starts at 12 o'clock, fills clockwise) */
+            /* Behavior Two: Determinate Progress Ring (Starts at 12 o'clock, fills clockwise with neon glow) */
             <circle 
               cx="50" 
               cy="50" 
@@ -98,10 +114,11 @@ export default function CloudVaultLoader({
               strokeDasharray={circumference} 
               strokeDashoffset={strokeDashoffset} 
               fill="none" 
-              className="origin-center -rotate-90 transition-[stroke-dashoffset] duration-200 ease-out drop-shadow-[0_0_8px_rgba(0,229,255,0.45)]" 
+              className="origin-center -rotate-90 transition-[stroke-dashoffset] duration-200 ease-out" 
+              style={{ filter: filterGlow }}
             />
           ) : (
-            /* Behavior One: Ordinary Rotating Ring (Smooth clockwise rotation without percentage) */
+            /* Behavior One: Ordinary Rotating Ring (Smooth clockwise rotation with cyan neon glow, no percentage) */
             <circle 
               cx="50" 
               cy="50" 
@@ -111,7 +128,8 @@ export default function CloudVaultLoader({
               strokeLinecap="round" 
               strokeDasharray="72 204.46" 
               fill="none" 
-              className="origin-center animate-[spin_1.3s_linear_infinite] motion-reduce:animate-pulse drop-shadow-[0_0_6px_rgba(0,229,255,0.4)]" 
+              className="origin-center animate-[spin_1.2s_linear_infinite] motion-reduce:animate-pulse" 
+              style={{ filter: filterGlow }}
             />
           )}
         </svg>
@@ -121,17 +139,20 @@ export default function CloudVaultLoader({
           <img 
             src="/assets/logo.svg" 
             alt="CloudVault" 
-            className="w-[54%] h-[54%] object-contain drop-shadow-sm select-none" 
+            className="w-[52%] h-[52%] object-contain drop-shadow-md select-none" 
             draggable={false}
           />
         </div>
       </div>
 
-      {/* Behavior Two: Accurate percentage displayed directly below the logo and ring */}
+      {/* Behavior Two: Prominent accurate percentage displayed directly below the logo and ring */}
       {isDeterminate && showPercentage && (
         <div 
-          className="font-metric-mono-lg text-primary font-bold tracking-tight text-center mt-2 select-none"
-          style={{ fontSize: Math.max(12, Math.round(size * 0.22)) }}
+          className="font-metric-mono-lg text-primary font-bold tracking-tight text-center mt-2.5 select-none transition-all"
+          style={{ 
+            fontSize: variant === 'prominent' ? 28 : Math.max(13, Math.round(size * 0.24)),
+            textShadow: '0 0 14px rgba(0, 229, 255, 0.45)'
+          }}
         >
           {Math.round(clampedProgress)}%
         </div>
@@ -139,14 +160,14 @@ export default function CloudVaultLoader({
 
       {/* Optional Primary Label */}
       {label && (
-        <div className="font-headline-sm text-body-sm text-on-surface font-medium text-center mt-2.5 max-w-xs truncate px-2">
+        <div className="font-headline-sm text-body-sm text-on-surface font-semibold text-center mt-2 max-w-xs truncate px-2">
           {label}
         </div>
       )}
 
       {/* Optional Sublabel / Byte telemetry */}
       {sublabel && (
-        <div className="font-label-mono text-caption text-on-surface-variant text-center mt-0.5 max-w-xs truncate px-2">
+        <div className="font-label-mono text-caption text-on-surface-variant text-center mt-0.5 max-w-xs truncate px-2 font-medium">
           {sublabel}
         </div>
       )}

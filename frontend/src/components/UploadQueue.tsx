@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import CloudVaultLoader from './CloudVaultLoader';
+import { useTransferStore } from '../store/transferStore';
 
 export default function UploadQueue({ drive }: { drive: any }) {
+  const { isProminentCardOpen } = useTransferStore();
   const { 
     uploadTasks = [], 
     downloadTasks = [], 
@@ -13,7 +15,7 @@ export default function UploadQueue({ drive }: { drive: any }) {
 
   const totalTasks = [...uploadTasks.map((t: any) => ({ ...t, transferType: 'upload' })), ...downloadTasks.map((d: any) => ({ ...d, transferType: 'download' }))];
 
-  if (totalTasks.length === 0) return null;
+  if (totalTasks.length === 0 || isProminentCardOpen) return null;
 
   const activeUploads = uploadTasks.filter(
     (t: any) => t.state === 'UPLOADING' || t.state === 'QUEUED' || t.state === 'PROCESSING'

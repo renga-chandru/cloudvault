@@ -2,6 +2,8 @@ import { useAuthStore } from '../store/authStore';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
+import { useTransferStore } from '../store/transferStore';
+import CloudVaultLoader from './CloudVaultLoader';
 
 interface TopBarProps {
   onToggleMobileNav?: () => void;
@@ -58,6 +60,14 @@ export default function TopBar({ onToggleMobileNav, isMobileNavOpen = false }: T
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+
+  // Global Transfer Store
+  const { tasks, isProminentCardOpen, setIsProminentCardOpen } = useTransferStore();
+  const activeTransfers = tasks.filter(
+    (t) => t.state === 'UPLOADING' || t.state === 'DOWNLOADING' || t.state === 'QUEUED'
+  );
+  const activeCount = activeTransfers.length;
+  const latestActiveTask = activeTransfers[0] || tasks[0];
 
   // Notifications Data State
   const [notifications, setNotifications] = useState<ActivityItem[]>([]);
@@ -244,6 +254,53 @@ export default function TopBar({ onToggleMobileNav, isMobileNavOpen = false }: T
 
       {/* Right: Actions, Notifications, Help, and Profile Menu */}
       <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        {/* Persistent Transfer Status Indicator Pill */}
+        {tasks.length > 0 && (
+          <button
+            type="button"
+            id="active-transfers-indicator"
+            onClick={() => setIsProminentCardOpen(!isProminentCardOpen)}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all text-caption font-medium select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              activeCount > 0
+                ? 'bg-primary/10 border-primary/40 text-primary hover:bg-primary/20 shadow-[0_0_12px_rgba(0,229,255,0.25)]'
+                : 'bg-surface-container border-border-subtle text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+            }`}
+            title={activeCount > 0 ? `${activeCount} active transfer(s). Click to view details.` : 'Transfers finished. Click to view details.'}
+            aria-label={activeCount > 0 ? `${activeCount} active transfers in progress` : 'Transfers complete'}
+          >
+            {activeCount > 0 ? (
+              <>
+                <div className="w-4 h-4 flex items-center justify-center shrink-0">
+                  <CloudVaultLoader
+                    size={18}
+                    progress={latestActiveTask?.progress}
+                    status="loading"
+                    variant="inline"
+                    showPercentage={false}
+                  />
+                </div>
+                <span className="font-metric-mono-lg font-bold text-[12px] whitespace-nowrap">
+                  {latestActiveTask?.progress !== null && latestActiveTask?.progress !== undefined
+                    ? `${latestActiveTask.progress}%`
+                    : 'Syncing...'}
+                </span>
+                {activeCount > 1 && (
+                  <span className="text-[10px] bg-primary/20 px-1.5 py-0.2 rounded-full font-label-mono">
+                    +{activeCount - 1}
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="material-symbols-outlined text-[16px] text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>
+                  check_circle
+                </span>
+                <span className="font-label-mono text-[11px] whitespace-nowrap">Done</span>
+              </>
+            )}
+          </button>
+        )}
+
         {/* Notifications Flyout Trigger & Panel */}
         <div className="relative" ref={notificationsRef}>
           <button 

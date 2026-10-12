@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import axios, { type CancelTokenSource } from 'axios';
 import { useAuthStore } from '../store/authStore';
 import { useSearchParams } from 'react-router-dom';
+import { useTransferStore } from '../store/transferStore';
 
 export type UploadState = 'IDLE' | 'QUEUED' | 'UPLOADING' | 'PROCESSING' | 'SUCCESS' | 'ERROR' | 'CANCELED';
 
@@ -69,8 +70,32 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
 
   const [shareModalTarget, setShareModalTarget] = useState<{ id: string, type: 'file' | 'folder', name: string } | null>(null);
 
-  const [uploadTasks, setUploadTasks] = useState<UploadTask[]>([]);
-  const [downloadTasks, setDownloadTasks] = useState<DownloadTask[]>([]);
+  const transferTasks = useTransferStore((s) => s.tasks);
+  const uploadTasks: UploadTask[] = transferTasks
+    .filter((t) => t.transferType === 'upload')
+    .map((t) => ({
+      id: t.id,
+      file: t.file || (new File([], t.fileName) as any),
+      progress: t.progress ?? 0,
+      bytesTransferred: t.bytesTransferred,
+      totalBytes: t.totalBytes,
+      state: t.state as UploadState,
+      error: t.error,
+      cancelSource: t.cancelSource
+    }));
+  const downloadTasks: DownloadTask[] = transferTasks
+    .filter((t) => t.transferType === 'download')
+    .map((t) => ({
+      id: t.id,
+      fileId: t.fileId || '',
+      fileName: t.fileName,
+      progress: t.progress,
+      bytesTransferred: t.bytesTransferred,
+      totalBytes: t.totalBytes,
+      state: t.state as DownloadState,
+      error: t.error,
+      cancelSource: t.cancelSource
+    }));
   const [isDragging, setIsDragging] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   
@@ -196,78 +221,11 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
     fileInputRef.current?.click();
   };
 
-  const processQueue = async (newTasks: UploadTask[]) => {
-    // Process all tasks concurrently so simultaneous uploads are accurately supported
-    await Promise.all(newTasks.map(async (task) => {
-      setUploadTasks(prev => prev.map(t => t.id === task.id ? { ...t, state: 'UPLOADING', progress: 0 } : t));
-      
-      const formData = new FormData();
-      formData.append('file', task.file);
-      if (currentFolder) formData.append('folder', currentFolder);
-
-      const cancelSource = axios.CancelToken.source();
-      setUploadTasks(prev => prev.map(t => t.id === task.id ? { ...t, cancelSource } : t));
-
-      try {
-        await axios.post('http://localhost:3000/api/files/upload', formData, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'multipart/form-data'
-          },
-          cancelToken: cancelSource.token,
-          onUploadProgress: (progressEvent) => {
-            if (progressEvent.total) {
-              const p = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-              setUploadTasks(prev => prev.map(t => t.id === task.id ? {
-                ...t,
-                progress: p,
-                bytesTransferred: progressEvent.loaded,
-                totalBytes: progressEvent.total,
-                state: p === 100 ? 'PROCESSING' : 'UPLOADING'
-              } : t));
-            } else {
-              setUploadTasks(prev => prev.map(t => t.id === task.id ? {
-                ...t,
-                bytesTransferred: progressEvent.loaded,
-                state: 'UPLOADING'
-              } : t));
-            }
-          }
-        });
-        
-        setUploadTasks(prev => prev.map(t => t.id === task.id ? {
-          ...t,
-          state: 'SUCCESS',
-          progress: 100,
-          bytesTransferred: t.totalBytes || t.file.size
-        } : t));
-        fetchData();
-      } catch (err: any) {
-        if (axios.isCancel(err)) {
-          setUploadTasks(prev => prev.map(t => t.id === task.id ? { ...t, state: 'CANCELED' } : t));
-        } else {
-          setUploadTasks(prev => prev.map(t => t.id === task.id ? { ...t, state: 'ERROR', error: err.response?.data?.message || 'Upload failed' } : t));
-        }
-      }
-    }));
-
-    setTimeout(() => {
-      setUploadTasks(prev => prev.filter(t => t.state !== 'SUCCESS' && t.state !== 'CANCELED'));
-    }, 4000);
-  };
-
-  const addFilesToQueue = (fileList: FileList) => {
-    if (!fileList || fileList.length === 0) return;
-    const newTasks: UploadTask[] = Array.from(fileList).map(file => ({
-      id: Math.random().toString(36).substr(2, 9),
-      file,
-      progress: 0,
-      bytesTransferred: 0,
-      totalBytes: file.size,
-      state: 'QUEUED'
-    }));
-    setUploadTasks(prev => [...prev, ...newTasks]);
-    processQueue(newTasks);
+  const addFilesToQueue = (fileList: FileList | File[]) => {
+    if (!fileList || (fileList as any).length === 0) return;
+    useTransferStore.getState().uploadFiles(fileList, currentFolder, () => {
+      fetchData();
+    });
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -280,91 +238,19 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault(); e.stopPropagation(); setIsDragging(false);
     if (e.dataTransfer.files) addFilesToQueue(e.dataTransfer.files);
-  }, []);
+  }, [currentFolder]);
 
   const cancelUpload = (taskId: string) => {
-    setUploadTasks(prev => prev.map(t => {
-      if (t.id === taskId && t.cancelSource) {
-        t.cancelSource.cancel('Upload canceled by user.');
-        return { ...t, state: 'CANCELED' };
-      }
-      return t;
-    }));
+    useTransferStore.getState().cancelTask(taskId);
   };
 
   const handleDownload = async (fileId: string, filename: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const downloadId = Math.random().toString(36).substr(2, 9);
-    const cancelSource = axios.CancelToken.source();
-
-    const newTask: DownloadTask = {
-      id: downloadId,
-      fileId,
-      fileName: filename,
-      progress: 0,
-      bytesTransferred: 0,
-      totalBytes: null,
-      state: 'DOWNLOADING',
-      cancelSource
-    };
-    setDownloadTasks(prev => [...prev, newTask]);
-
-    try {
-      const res = await axios.get(`http://localhost:3000/api/files/${fileId}/download`, {
-        headers: { Authorization: `Bearer ${token}` },
-        responseType: 'blob',
-        cancelToken: cancelSource.token,
-        onDownloadProgress: (progressEvent) => {
-          const total = progressEvent.total || null;
-          const progress = total ? Math.min(100, Math.round((progressEvent.loaded * 100) / total)) : null;
-          setDownloadTasks(prev => prev.map(d => d.id === downloadId ? {
-            ...d,
-            progress,
-            bytesTransferred: progressEvent.loaded,
-            totalBytes: total,
-            state: 'DOWNLOADING'
-          } : d));
-        }
-      });
-
-      setDownloadTasks(prev => prev.map(d => d.id === downloadId ? {
-        ...d,
-        progress: 100,
-        bytesTransferred: d.totalBytes || res.data.size || d.bytesTransferred,
-        state: 'SUCCESS'
-      } : d));
-
-      const url = window.URL.createObjectURL(new Blob([res.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', filename);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-      fetchData();
-    } catch (err: any) {
-      if (axios.isCancel(err)) {
-        setDownloadTasks(prev => prev.map(d => d.id === downloadId ? { ...d, state: 'CANCELED' } : d));
-      } else {
-        console.error('Download failed', err);
-        setDownloadTasks(prev => prev.map(d => d.id === downloadId ? { ...d, state: 'ERROR', error: err.response?.data?.message || 'Download failed' } : d));
-      }
-    } finally {
-      setTimeout(() => {
-        setDownloadTasks(prev => prev.filter(d => d.id !== downloadId));
-      }, 4000);
-    }
+    await useTransferStore.getState().downloadFile({ id: fileId, name: filename });
   };
 
   const cancelDownload = (downloadId: string) => {
-    setDownloadTasks(prev => prev.map(d => {
-      if (d.id === downloadId && d.cancelSource) {
-        d.cancelSource.cancel('Download canceled by user.');
-        return { ...d, state: 'CANCELED' };
-      }
-      return d;
-    }));
+    useTransferStore.getState().cancelTask(downloadId);
   };
 
   const openPreview = async (file: any, e?: React.MouseEvent) => {

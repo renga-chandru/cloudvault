@@ -1,11 +1,30 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import TopBar from '../components/TopBar';
+import CloudVaultLoader from '../components/CloudVaultLoader';
+import ProminentTransferCard from '../components/ProminentTransferCard';
+
+const sectionLabels: Record<string, string> = {
+  '/': 'Loading Overview...',
+  '/files': 'Loading My Files...',
+  '/recent': 'Loading Recent Files...',
+  '/favorites': 'Loading Favorites...',
+  '/shared': 'Loading Shared Items...',
+  '/trash': 'Loading Trash...',
+  '/storage': 'Loading Storage Analytics...',
+  '/settings': 'Loading Settings...',
+  '/search': 'Searching CloudVault...'
+};
 
 export default function DashboardLayout() {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const location = useLocation();
+
+  // Navigation Loading State with calibrated minimal presentation interval
+  const [isNavigating, setIsNavigating] = useState(false);
+  const [navSectionLabel, setNavSectionLabel] = useState('');
+  const lastNavPath = useRef(location.pathname);
 
   // Close mobile drawer whenever route changes (adjusting state during render)
   const [prevPathname, setPrevPathname] = useState(location.pathname);
@@ -13,6 +32,31 @@ export default function DashboardLayout() {
     setPrevPathname(location.pathname);
     setIsMobileNavOpen(false);
   }
+
+  // Handle route change transition presentation
+  useEffect(() => {
+    if (location.pathname !== lastNavPath.current) {
+      lastNavPath.current = location.pathname;
+
+      // Check user reduced motion preference
+      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (prefersReducedMotion) {
+        setIsNavigating(false);
+        return;
+      }
+
+      const label = sectionLabels[location.pathname] || 'Loading CloudVault...';
+      setNavSectionLabel(label);
+      setIsNavigating(true);
+
+      // Calibrated 280ms interval ensures the glowing rotation arc is visibly polished without feeling sluggish
+      const timer = setTimeout(() => {
+        setIsNavigating(false);
+      }, 280);
+
+      return () => clearTimeout(timer);
+    }
+  }, [location.pathname]);
 
   // Handle Escape key to close mobile drawer
   useEffect(() => {
@@ -50,10 +94,28 @@ export default function DashboardLayout() {
         />
         <main className="flex-1 pt-16 w-full px-4 sm:px-6 lg:px-8 py-6">
           <div className="flex flex-col w-full gap-y-6 max-w-[1480px] mx-auto pb-16">
-            <Outlet />
+            {isNavigating ? (
+              <div 
+                className="flex flex-col items-center justify-center min-h-[50vh] py-24 animate-in fade-in duration-200 select-none"
+                aria-live="polite"
+              >
+                <CloudVaultLoader 
+                  size={76} 
+                  label={navSectionLabel}
+                  variant="inline"
+                />
+              </div>
+            ) : (
+              <div className="animate-in fade-in duration-200">
+                <Outlet />
+              </div>
+            )}
           </div>
         </main>
       </div>
+
+      {/* Prominent Active Transfer Experience */}
+      <ProminentTransferCard />
     </div>
   );
 }
