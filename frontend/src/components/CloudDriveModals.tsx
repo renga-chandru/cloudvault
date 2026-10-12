@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import ShareModal from './ShareModal';
+import CloudVaultLoader from './CloudVaultLoader';
 
 export default function CloudDriveModals({ drive }: { drive: any }) {
   const {
@@ -37,14 +38,12 @@ export default function CloudDriveModals({ drive }: { drive: any }) {
   const renderPreviewContent = () => {
     if (previewLoading) {
       return (
-        <div className="flex flex-col items-center justify-center p-16 gap-4">
-          <div className="relative w-12 h-12 flex items-center justify-center">
-            <div className="absolute inset-0 rounded-full border-2 border-primary/20"></div>
-            <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-primary animate-spin"></div>
-          </div>
-          <span className="font-body-sm text-caption text-on-surface-variant font-medium tracking-wide">
-            Decrypting & loading preview...
-          </span>
+        <div className="flex flex-col items-center justify-center p-16">
+          <CloudVaultLoader 
+            size={64} 
+            label="Decrypting & loading preview..." 
+            sublabel={previewFile ? previewFile.name : undefined}
+          />
         </div>
       );
     }

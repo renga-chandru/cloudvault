@@ -1,29 +1,54 @@
 import React, { useState } from 'react';
+import CloudVaultLoader from './CloudVaultLoader';
 
 export default function UploadQueue({ drive }: { drive: any }) {
-  const { uploadTasks, formatBytes = (b: number) => `${b} B`, cancelUpload } = drive;
+  const { 
+    uploadTasks = [], 
+    downloadTasks = [], 
+    formatBytes = (b: number) => `${b} B`, 
+    cancelUpload, 
+    cancelDownload 
+  } = drive;
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  if (!uploadTasks || uploadTasks.length === 0) return null;
+  const totalTasks = [...uploadTasks.map((t: any) => ({ ...t, transferType: 'upload' })), ...downloadTasks.map((d: any) => ({ ...d, transferType: 'download' }))];
 
-  const activeCount = uploadTasks.filter(
+  if (totalTasks.length === 0) return null;
+
+  const activeUploads = uploadTasks.filter(
     (t: any) => t.state === 'UPLOADING' || t.state === 'QUEUED' || t.state === 'PROCESSING'
   ).length;
-  const successCount = uploadTasks.filter((t: any) => t.state === 'SUCCESS').length;
-  const errorCount = uploadTasks.filter((t: any) => t.state === 'ERROR' || t.state === 'CANCELED').length;
+  const activeDownloads = downloadTasks.filter(
+    (d: any) => d.state === 'DOWNLOADING'
+  ).length;
+  const totalActive = activeUploads + activeDownloads;
 
-  const getStatusBadge = (state: string, progress: number, errorMsg?: string) => {
-    switch (state) {
+  const successCount = totalTasks.filter((t: any) => t.state === 'SUCCESS').length;
+  const errorCount = totalTasks.filter((t: any) => t.state === 'ERROR' || t.state === 'CANCELED').length;
+
+  const getTransferHeading = () => {
+    if (uploadTasks.length > 0 && downloadTasks.length > 0) return 'Transfers';
+    if (downloadTasks.length > 0) return 'Downloads';
+    return 'Uploads';
+  };
+
+  const getStatusBadge = (task: any) => {
+    switch (task.state) {
       case 'QUEUED':
         return <span className="font-label-mono text-[11px] text-on-surface-variant">Queued</span>;
       case 'UPLOADING':
-        return <span className="font-metric-mono-lg text-[11px] text-primary font-semibold">{progress}%</span>;
+      case 'DOWNLOADING':
+        return (
+          <span className="font-metric-mono-lg text-[11px] text-primary font-semibold">
+            {task.progress !== null && task.progress !== undefined ? `${task.progress}%` : 'Transferring...'}
+          </span>
+        );
       case 'PROCESSING':
         return <span className="font-label-mono text-[11px] text-[#00F2FE] animate-pulse">Encrypting...</span>;
       case 'SUCCESS':
-        return <span className="font-label-mono text-[11px] text-primary">Uploaded</span>;
+        return <span className="font-label-mono text-[11px] text-primary">Completed</span>;
       case 'ERROR':
-        return <span className="font-label-mono text-[11px] text-error truncate max-w-[120px]">{errorMsg || 'Failed'}</span>;
+        return <span className="font-label-mono text-[11px] text-error truncate max-w-[120px]">{task.error || 'Failed'}</span>;
       case 'CANCELED':
         return <span className="font-label-mono text-[11px] text-on-surface-variant">Cancelled</span>;
       default:
@@ -31,30 +56,11 @@ export default function UploadQueue({ drive }: { drive: any }) {
     }
   };
 
-  const getStatusIcon = (state: string) => {
-    switch (state) {
-      case 'QUEUED':
-        return <span className="material-symbols-outlined text-[18px] text-on-surface-variant">schedule</span>;
-      case 'UPLOADING':
-        return <span className="material-symbols-outlined text-[18px] text-primary animate-pulse">cloud_upload</span>;
-      case 'PROCESSING':
-        return <span className="material-symbols-outlined text-[18px] text-[#00F2FE] animate-spin">sync</span>;
-      case 'SUCCESS':
-        return <span className="material-symbols-outlined text-[18px] text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>;
-      case 'ERROR':
-        return <span className="material-symbols-outlined text-[18px] text-error">error</span>;
-      case 'CANCELED':
-        return <span className="material-symbols-outlined text-[18px] text-on-surface-variant">cancel</span>;
-      default:
-        return <span className="material-symbols-outlined text-[18px] text-primary">insert_drive_file</span>;
-    }
-  };
-
   return (
     <div 
       className="fixed bottom-4 right-4 z-40 w-[calc(100vw-2rem)] sm:w-96 bg-surface-container-low/95 backdrop-blur-xl border border-surface-container-highest shadow-2xl rounded-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-300"
       role="region"
-      aria-label="Upload transfers"
+      aria-label="File transfers"
     >
       {/* Floating Header */}
       <div 
@@ -63,14 +69,14 @@ export default function UploadQueue({ drive }: { drive: any }) {
       >
         <div className="flex items-center gap-2.5">
           <div className="w-7 h-7 rounded-lg bg-primary-container/20 text-primary flex items-center justify-center">
-            <span className="material-symbols-outlined text-[16px]">upload_file</span>
+            <span className="material-symbols-outlined text-[16px]">sync_alt</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="font-headline-sm text-body-sm text-on-surface font-semibold">
-              Uploads
+              {getTransferHeading()}
             </span>
             <span className="font-label-mono text-caption text-on-surface-variant bg-surface-container-highest px-2 py-0.5 rounded-full">
-              {activeCount > 0 ? `${uploadTasks.length - activeCount}/${uploadTasks.length}` : `${successCount} done`}
+              {totalActive > 0 ? `${totalTasks.length - totalActive}/${totalTasks.length}` : `${successCount} done`}
             </span>
           </div>
         </div>
@@ -84,7 +90,7 @@ export default function UploadQueue({ drive }: { drive: any }) {
           <button 
             type="button"
             className="w-8 h-8 rounded-lg hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-colors"
-            aria-label={isCollapsed ? 'Expand upload drawer' : 'Collapse upload drawer'}
+            aria-label={isCollapsed ? 'Expand transfer drawer' : 'Collapse transfer drawer'}
           >
             <span className="material-symbols-outlined text-[20px]">
               {isCollapsed ? 'keyboard_arrow_up' : 'keyboard_arrow_down'}
@@ -96,8 +102,13 @@ export default function UploadQueue({ drive }: { drive: any }) {
       {/* Task List (Expandable) */}
       {!isCollapsed && (
         <div className="flex flex-col max-h-72 overflow-y-auto divide-y divide-surface-container-highest/40 p-1">
-          {uploadTasks.map((task: any) => {
-            const canCancel = task.state === 'UPLOADING' || task.state === 'QUEUED' || task.state === 'PROCESSING';
+          {totalTasks.map((task: any) => {
+            const isUpload = task.transferType === 'upload';
+            const fileName = isUpload ? task.file?.name : task.fileName;
+            const fileSize = isUpload ? task.file?.size : (task.totalBytes || 0);
+            const isActive = task.state === 'UPLOADING' || task.state === 'DOWNLOADING';
+            const isProcessing = task.state === 'PROCESSING';
+            const canCancel = isActive || task.state === 'QUEUED' || isProcessing;
 
             return (
               <div 
@@ -105,27 +116,66 @@ export default function UploadQueue({ drive }: { drive: any }) {
                 className="flex items-center justify-between p-3 gap-3 hover:bg-surface-container/60 transition-colors rounded-xl"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="shrink-0">
-                    {getStatusIcon(task.state)}
+                  {/* Task Indicator: Universal CloudVaultLoader during active transfer */}
+                  <div className="shrink-0 flex items-center justify-center w-9 h-9">
+                    {isActive ? (
+                      <CloudVaultLoader 
+                        size={34} 
+                        progress={task.progress} 
+                        status="loading"
+                        showPercentage={false}
+                      />
+                    ) : isProcessing ? (
+                      <CloudVaultLoader 
+                        size={34} 
+                        progress={null} 
+                        status="loading"
+                        showPercentage={false}
+                      />
+                    ) : task.state === 'SUCCESS' ? (
+                      <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+                        <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+                          check_circle
+                        </span>
+                      </div>
+                    ) : task.state === 'ERROR' ? (
+                      <div className="w-8 h-8 rounded-full bg-error/10 text-error flex items-center justify-center">
+                        <span className="material-symbols-outlined text-[18px]">error</span>
+                      </div>
+                    ) : task.state === 'CANCELED' ? (
+                      <div className="w-8 h-8 rounded-full bg-surface-container-highest text-on-surface-variant flex items-center justify-center">
+                        <span className="material-symbols-outlined text-[18px]">cancel</span>
+                      </div>
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center">
+                        <span className="material-symbols-outlined text-[18px]">schedule</span>
+                      </div>
+                    )}
                   </div>
+
                   <div className="flex flex-col min-w-0 flex-1">
-                    <span className="font-headline-sm text-body-sm text-on-surface font-medium truncate" title={task.file.name}>
-                      {task.file.name}
+                    <span className="font-headline-sm text-body-sm text-on-surface font-medium truncate" title={fileName}>
+                      {fileName}
                     </span>
                     <div className="flex items-center gap-2 mt-0.5">
-                      <span className="font-metric-mono-lg text-[11px] text-on-surface-variant">
-                        {formatBytes(task.file.size)}
+                      <span className="font-label-mono text-[10px] uppercase text-on-surface-variant/80 px-1 py-0.2 rounded bg-surface-container">
+                        {isUpload ? 'Upload' : 'Download'}
                       </span>
+                      {fileSize > 0 && (
+                        <span className="font-metric-mono-lg text-[11px] text-on-surface-variant">
+                          {formatBytes(fileSize)}
+                        </span>
+                      )}
                       <span className="text-on-surface-variant/40 text-[10px]">•</span>
-                      {getStatusBadge(task.state, task.progress, task.error)}
+                      {getStatusBadge(task)}
                     </div>
 
-                    {/* Progress Bar for Active Uploads */}
-                    {task.state === 'UPLOADING' && (
+                    {/* Progress Bar for Active Transfers */}
+                    {isActive && task.progress !== null && (
                       <div className="w-full h-1.5 bg-surface-container-highest rounded-full overflow-hidden mt-1.5">
                         <div 
-                          className="h-full bg-primary rounded-full transition-all duration-300 drop-shadow-[0_0_6px_rgba(0,229,255,0.6)]" 
-                          style={{ width: `${Math.max(4, task.progress)}%` }}
+                          className="h-full bg-primary rounded-full transition-all duration-200 drop-shadow-[0_0_6px_rgba(0,229,255,0.6)]" 
+                          style={{ width: `${Math.max(4, Math.min(100, task.progress))}%` }}
                         />
                       </div>
                     )}
@@ -138,11 +188,15 @@ export default function UploadQueue({ drive }: { drive: any }) {
                     <button 
                       onClick={(e) => {
                         e.stopPropagation();
-                        cancelUpload(task.id);
+                        if (isUpload) {
+                          cancelUpload(task.id);
+                        } else if (cancelDownload) {
+                          cancelDownload(task.id);
+                        }
                       }} 
                       className="p-1.5 rounded-lg hover:bg-surface-container-highest text-on-surface-variant hover:text-error transition-colors"
-                      title="Cancel upload"
-                      aria-label={`Cancel upload of ${task.file.name}`}
+                      title={`Cancel ${isUpload ? 'upload' : 'download'}`}
+                      aria-label={`Cancel transfer of ${fileName}`}
                     >
                       <span className="material-symbols-outlined text-[18px]">close</span>
                     </button>
@@ -156,4 +210,3 @@ export default function UploadQueue({ drive }: { drive: any }) {
     </div>
   );
 }
-

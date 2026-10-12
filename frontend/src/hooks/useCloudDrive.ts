@@ -9,7 +9,23 @@ export interface UploadTask {
   id: string;
   file: File;
   progress: number;
+  bytesTransferred?: number;
+  totalBytes?: number;
   state: UploadState;
+  error?: string;
+  cancelSource?: CancelTokenSource;
+}
+
+export type DownloadState = 'DOWNLOADING' | 'SUCCESS' | 'ERROR' | 'CANCELED';
+
+export interface DownloadTask {
+  id: string;
+  fileId: string;
+  fileName: string;
+  progress: number | null;
+  bytesTransferred: number;
+  totalBytes: number | null;
+  state: DownloadState;
   error?: string;
   cancelSource?: CancelTokenSource;
 }
@@ -54,6 +70,7 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
   const [shareModalTarget, setShareModalTarget] = useState<{ id: string, type: 'file' | 'folder', name: string } | null>(null);
 
   const [uploadTasks, setUploadTasks] = useState<UploadTask[]>([]);
+  const [downloadTasks, setDownloadTasks] = useState<DownloadTask[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   
@@ -98,12 +115,9 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
         setFiles(filesRes.data);
         setFolders(foldersRes.data);
       } else if (mode === 'trash') {
-        const [filesRes, foldersRes] = await Promise.all([
-          axios.get(`http://localhost:3000/api/files?trashed=true`, config),
-          axios.get(`http://localhost:3000/api/folders?trashed=true`, config)
-        ]);
-        setFiles(filesRes.data);
-        setFolders(foldersRes.data);
+        const trashRes = await axios.get('http://localhost:3000/api/trash', config);
+        setFiles(trashRes.data.files || []);
+        setFolders(trashRes.data.folders || []);
       } else if (mode === 'overview') {
         const [storageRes, activityRes, analyticsRes] = await Promise.all([
           axios.get('http://localhost:3000/api/storage/summary', config),
@@ -183,7 +197,8 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
   };
 
   const processQueue = async (newTasks: UploadTask[]) => {
-    for (const task of newTasks) {
+    // Process all tasks concurrently so simultaneous uploads are accurately supported
+    await Promise.all(newTasks.map(async (task) => {
       setUploadTasks(prev => prev.map(t => t.id === task.id ? { ...t, state: 'UPLOADING', progress: 0 } : t));
       
       const formData = new FormData();
@@ -203,12 +218,29 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
           onUploadProgress: (progressEvent) => {
             if (progressEvent.total) {
               const p = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-              setUploadTasks(prev => prev.map(t => t.id === task.id ? { ...t, progress: p, state: p === 100 ? 'PROCESSING' : 'UPLOADING' } : t));
+              setUploadTasks(prev => prev.map(t => t.id === task.id ? {
+                ...t,
+                progress: p,
+                bytesTransferred: progressEvent.loaded,
+                totalBytes: progressEvent.total,
+                state: p === 100 ? 'PROCESSING' : 'UPLOADING'
+              } : t));
+            } else {
+              setUploadTasks(prev => prev.map(t => t.id === task.id ? {
+                ...t,
+                bytesTransferred: progressEvent.loaded,
+                state: 'UPLOADING'
+              } : t));
             }
           }
         });
         
-        setUploadTasks(prev => prev.map(t => t.id === task.id ? { ...t, state: 'SUCCESS', progress: 100 } : t));
+        setUploadTasks(prev => prev.map(t => t.id === task.id ? {
+          ...t,
+          state: 'SUCCESS',
+          progress: 100,
+          bytesTransferred: t.totalBytes || t.file.size
+        } : t));
         fetchData();
       } catch (err: any) {
         if (axios.isCancel(err)) {
@@ -217,7 +249,8 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
           setUploadTasks(prev => prev.map(t => t.id === task.id ? { ...t, state: 'ERROR', error: err.response?.data?.message || 'Upload failed' } : t));
         }
       }
-    }
+    }));
+
     setTimeout(() => {
       setUploadTasks(prev => prev.filter(t => t.state !== 'SUCCESS' && t.state !== 'CANCELED'));
     }, 4000);
@@ -229,6 +262,8 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
       id: Math.random().toString(36).substr(2, 9),
       file,
       progress: 0,
+      bytesTransferred: 0,
+      totalBytes: file.size,
       state: 'QUEUED'
     }));
     setUploadTasks(prev => [...prev, ...newTasks]);
@@ -248,17 +283,57 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
   }, []);
 
   const cancelUpload = (taskId: string) => {
-    const task = uploadTasks.find(t => t.id === taskId);
-    if (task && task.cancelSource) task.cancelSource.cancel('Upload canceled by user.');
+    setUploadTasks(prev => prev.map(t => {
+      if (t.id === taskId && t.cancelSource) {
+        t.cancelSource.cancel('Upload canceled by user.');
+        return { ...t, state: 'CANCELED' };
+      }
+      return t;
+    }));
   };
 
   const handleDownload = async (fileId: string, filename: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    const downloadId = Math.random().toString(36).substr(2, 9);
+    const cancelSource = axios.CancelToken.source();
+
+    const newTask: DownloadTask = {
+      id: downloadId,
+      fileId,
+      fileName: filename,
+      progress: 0,
+      bytesTransferred: 0,
+      totalBytes: null,
+      state: 'DOWNLOADING',
+      cancelSource
+    };
+    setDownloadTasks(prev => [...prev, newTask]);
+
     try {
       const res = await axios.get(`http://localhost:3000/api/files/${fileId}/download`, {
         headers: { Authorization: `Bearer ${token}` },
-        responseType: 'blob'
+        responseType: 'blob',
+        cancelToken: cancelSource.token,
+        onDownloadProgress: (progressEvent) => {
+          const total = progressEvent.total || null;
+          const progress = total ? Math.min(100, Math.round((progressEvent.loaded * 100) / total)) : null;
+          setDownloadTasks(prev => prev.map(d => d.id === downloadId ? {
+            ...d,
+            progress,
+            bytesTransferred: progressEvent.loaded,
+            totalBytes: total,
+            state: 'DOWNLOADING'
+          } : d));
+        }
       });
+
+      setDownloadTasks(prev => prev.map(d => d.id === downloadId ? {
+        ...d,
+        progress: 100,
+        bytesTransferred: d.totalBytes || res.data.size || d.bytesTransferred,
+        state: 'SUCCESS'
+      } : d));
+
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
       link.href = url;
@@ -266,11 +341,30 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
       document.body.appendChild(link);
       link.click();
       link.remove();
+      window.URL.revokeObjectURL(url);
       fetchData();
-    } catch (err) {
-      console.error('Download failed', err);
-      alert('Failed to download file');
+    } catch (err: any) {
+      if (axios.isCancel(err)) {
+        setDownloadTasks(prev => prev.map(d => d.id === downloadId ? { ...d, state: 'CANCELED' } : d));
+      } else {
+        console.error('Download failed', err);
+        setDownloadTasks(prev => prev.map(d => d.id === downloadId ? { ...d, state: 'ERROR', error: err.response?.data?.message || 'Download failed' } : d));
+      }
+    } finally {
+      setTimeout(() => {
+        setDownloadTasks(prev => prev.filter(d => d.id !== downloadId));
+      }, 4000);
     }
+  };
+
+  const cancelDownload = (downloadId: string) => {
+    setDownloadTasks(prev => prev.map(d => {
+      if (d.id === downloadId && d.cancelSource) {
+        d.cancelSource.cancel('Download canceled by user.');
+        return { ...d, state: 'CANCELED' };
+      }
+      return d;
+    }));
   };
 
   const openPreview = async (file: any, e?: React.MouseEvent) => {
@@ -468,9 +562,9 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
     showDeleteModal, setShowDeleteModal, deleteFileTarget,
     showPreviewModal, setShowPreviewModal, previewFile, previewContent, previewLoading, previewError,
     shareModalTarget, setShareModalTarget,
-    uploadTasks, isDragging, isLoading,
+    uploadTasks, downloadTasks, isDragging, isLoading,
     fileInputRef, overallState, overallProgress,
-    handleUploadClick, handleFileUpload, handleDragOver, handleDragLeave, handleDrop, cancelUpload,
+    handleUploadClick, handleFileUpload, handleDragOver, handleDragLeave, handleDrop, cancelUpload, cancelDownload,
     handleDownload, openPreview, closePreview, confirmDeleteFile, executeDeleteFile,
     openRenameModal, executeRename, handleDeleteFolder, handleRestore, handlePermanentDelete,
     handleToggleFavorite, handleCreateFolder, handleOpenFolder, handleNavigateBreadcrumb, toggleSelection,

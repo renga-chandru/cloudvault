@@ -1,15 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { useCloudDrive } from '../hooks/useCloudDrive';
+import CloudVaultLoader from '../components/CloudVaultLoader';
 
 export default function Storage() {
   const drive = useCloudDrive({ mode: 'overview' });
-  const { storage, formatBytes, calculatePercentage } = drive;
+  const { storage, formatBytes, calculatePercentage, isLoading } = drive;
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setIsMounted(true), 60);
     return () => clearTimeout(timer);
   }, []);
+
+  if (isLoading && (!storage || storage.totalBytes === 0)) {
+    return (
+      <div className="flex-1 flex items-center justify-center min-h-[60vh]">
+        <CloudVaultLoader size={80} label="Loading storage analytics..." />
+      </div>
+    );
+  }
 
   const totalBytes = storage?.totalBytes ?? 0;
   const percentage = calculatePercentage(totalBytes);

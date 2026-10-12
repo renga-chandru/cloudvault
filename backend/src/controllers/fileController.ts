@@ -9,11 +9,14 @@ import { getEffectivePermission } from '../utils/shareAuthorization';
 export const getFiles = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?.userId;
-    const { folder, isFavorite } = req.query;
+    const { folder, isFavorite, trashed, isTrashed } = req.query;
 
-    const query: any = { owner: userId, isTrashed: false };
+    const shouldShowTrash = trashed === 'true' || isTrashed === 'true';
+    const query: any = { owner: userId, isTrashed: shouldShowTrash };
     
-    if (folder && folder !== 'null') {
+    if (shouldShowTrash) {
+      delete query.folder;
+    } else if (folder && folder !== 'null') {
       const perm = await getEffectivePermission(userId as string, folder as string, 'folder');
       if (perm === 'none') {
         res.status(403).json({ message: 'Access denied' });
@@ -183,7 +186,7 @@ export const deleteFile = async (req: AuthRequest, res: Response): Promise<void>
 export const restoreFile = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?.userId;
-    const perm = await getEffectivePermission(userId as string, req.params.id as string, 'file');
+    const perm = await getEffectivePermission(userId as string, req.params.id as string, 'file', true);
     if (perm !== 'owner') {
       res.status(403).json({ message: 'Only owner can restore file' });
       return;
@@ -344,7 +347,7 @@ export const permanentlyDeleteFile = async (req: AuthRequest, res: Response): Pr
   try {
     const userId = req.user?.userId;
     
-    const perm = await getEffectivePermission(userId as string, req.params.id as string, 'file');
+    const perm = await getEffectivePermission(userId as string, req.params.id as string, 'file', true);
     if (perm !== 'owner') {
       res.status(403).json({ message: 'Only owner can permanently delete file' });
       return;
@@ -358,13 +361,13 @@ export const permanentlyDeleteFile = async (req: AuthRequest, res: Response): Pr
       return;
     }
 
-    // First delete from storage
-    try {
-      await storageService.deleteFile(file.storagePath);
-    } catch (storageError) {
-      console.error('Storage Deletion Error:', storageError);
-      res.status(500).json({ message: 'Failed to delete file from storage' });
-      return;
+    // First delete from storage if storagePath is present
+    if (file.storagePath) {
+      try {
+        await storageService.deleteFile(file.storagePath);
+      } catch (storageError) {
+        console.warn('Storage Deletion Warning (file may already be removed):', storageError);
+      }
     }
 
     // Then delete from MongoDB

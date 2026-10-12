@@ -43,6 +43,7 @@ export class LocalStorageService implements IStorageService {
   }
 
   async deleteFile(storagePath: string): Promise<void> {
+    if (!storagePath) return;
     // Sanitize storage path to prevent path traversal
     const safePath = path.normalize(storagePath).replace(/^(\.\.(\/|\\|$))+/, '');
     const filePath = path.join(this.storageRoot, safePath);

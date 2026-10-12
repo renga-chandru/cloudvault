@@ -72,11 +72,14 @@ export const createFolder = async (req: AuthRequest, res: Response): Promise<voi
 export const getFolders = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?.userId;
-    const { parentFolder } = req.query;
+    const { parentFolder, trashed, isTrashed } = req.query;
 
-    const query: any = { owner: userId, isTrashed: false };
+    const shouldShowTrash = trashed === 'true' || isTrashed === 'true';
+    const query: any = { owner: userId, isTrashed: shouldShowTrash };
     
-    if (parentFolder && parentFolder !== 'null') {
+    if (shouldShowTrash) {
+      delete query.parentFolder;
+    } else if (parentFolder && parentFolder !== 'null') {
       const perm = await getEffectivePermission(userId as string, parentFolder as string, 'folder');
       if (perm === 'none') {
         res.status(403).json({ message: 'Access denied' });
@@ -190,7 +193,7 @@ export const restoreFolder = async (req: AuthRequest, res: Response): Promise<vo
   try {
     const userId = req.user?.userId;
     
-    const perm = await getEffectivePermission(userId as string, req.params.id as string, 'folder');
+    const perm = await getEffectivePermission(userId as string, req.params.id as string, 'folder', true);
     if (perm !== 'owner') {
       res.status(403).json({ message: 'Only owner can restore folder' });
       return;
@@ -225,7 +228,7 @@ export const permanentlyDeleteFolder = async (req: AuthRequest, res: Response): 
   try {
     const userId = req.user?.userId;
     
-    const perm = await getEffectivePermission(userId as string, req.params.id as string, 'folder');
+    const perm = await getEffectivePermission(userId as string, req.params.id as string, 'folder', true);
     if (perm !== 'owner') {
       res.status(403).json({ message: 'Only owner can permanently delete folder' });
       return;
