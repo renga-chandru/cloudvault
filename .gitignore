@@ -36,6 +36,7 @@ server.log
 
 # Scratch and debug files
 out1.json
+.playwright-mcp/
 
 # OS and IDE files
 .DS_Store
