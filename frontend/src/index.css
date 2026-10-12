@@ -6,9 +6,13 @@
   html, body {
     margin: 0;
     padding: 0;
+    background-color: #101419;
+    color: #e0e2ea;
   }
   body {
     overscroll-behavior: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   main > :first-child {
     margin-top: 0 !important;
@@ -16,8 +20,79 @@
   main > :last-child {
     margin-bottom: 0 !important;
   }
+
+  /* Accessible keyboard navigation focus indicators (WCAG 2.1 AA) */
+  :focus-visible {
+    outline: 2px solid #00e5ff;
+    outline-offset: 2px;
+  }
+
+  /* Support user preference for reduced motion without disabling state indicators */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
-::-webkit-scrollbar {
-  display: none;
+@layer components {
+  /* Reusable tactile card and panel framing */
+  .vault-card {
+    background-color: #151a22;
+    border: 1px solid rgba(36, 46, 61, 0.55);
+    transition: border-color 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .vault-card:hover {
+    border-color: rgba(0, 229, 255, 0.3);
+    transform: translateY(-1px);
+  }
+
+  .vault-glass {
+    background-color: rgba(21, 26, 34, 0.85);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(36, 46, 61, 0.65);
+  }
+
+  /* Dedicated accessible focus utility for custom elements */
+  .focus-ring {
+    outline: none;
+  }
+  .focus-ring:focus-visible {
+    outline: 2px solid #00e5ff;
+    outline-offset: 2px;
+  }
 }
+
+@layer utilities {
+  /* Subdued scrollbar for modal content and dense lists */
+  .vault-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+    display: block;
+  }
+  .vault-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .vault-scrollbar::-webkit-scrollbar-thumb {
+    background: rgba(132, 147, 150, 0.25);
+    border-radius: 9999px;
+  }
+  .vault-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: rgba(132, 147, 150, 0.45);
+  }
+
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+

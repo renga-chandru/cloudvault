@@ -53,8 +53,16 @@ export default {
         "secondary-fixed": "#c9e6ff",
         "on-error": "#690005",
         "on-secondary-fixed": "#001e2f",
-        "on-secondary-fixed-variant": "#004c6e",
-        "outline": "#849396"
+        "outline": "#849396",
+        "border-subtle": "rgba(36, 46, 61, 0.45)",
+        "border-medium": "rgba(36, 46, 61, 0.85)",
+        "border-highlight": "rgba(0, 229, 255, 0.35)",
+        "surface-elevated": "#151a22",
+        "surface-overlay": "#1c2330",
+        "accent-cyan": "#00e5ff",
+        "accent-sky": "#0ea5e9",
+        "success": "#10b981",
+        "success-container": "rgba(16, 185, 129, 0.15)"
       },
       borderRadius: {
         "DEFAULT": "0.25rem",
@@ -102,6 +110,15 @@ export default {
         "metric-mono-sm": ["13px", { "lineHeight": "16px", "fontWeight": "400" }],
         "label-mono": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
         "caption": ["12px", { "lineHeight": "16px", "fontWeight": "500" }]
+      },
+      boxShadow: {
+        "glow-cyan": "0 0 16px -2px rgba(0, 229, 255, 0.25)",
+        "subtle": "0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2)",
+        "panel": "0 8px 24px -4px rgba(0, 0, 0, 0.4)",
+        "modal": "0 24px 48px -12px rgba(0, 0, 0, 0.6)"
+      },
+      transitionTimingFunction: {
+        "vault": "cubic-bezier(0.16, 1, 0.3, 1)"
       }
     },
   },
