@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useCloudDrive } from '../hooks/useCloudDrive';
 import CloudDriveModals from '../components/CloudDriveModals';
 import UploadQueue from '../components/UploadQueue';
@@ -22,6 +23,12 @@ function getRelativeTime(dateStr: string, currentTime: number): string {
 export default function Overview({ mode = 'overview' }: { mode?: string }) {
   const drive = useCloudDrive({ mode });
   const [currentTime] = useState(() => Date.now());
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setIsMounted(true), 60);
+    return () => clearTimeout(timer);
+  }, []);
 
   const {
     firstName, storage, activities, analytics, isLoading,
@@ -123,7 +130,7 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
                 cx="100" cy="100" fill="none" r="78" stroke="currentColor" 
                 strokeWidth={isAnimating || overallState === 'SUCCESS' ? 8 : 10} 
                 strokeDasharray="490" 
-                strokeDashoffset={isAnimating ? dashOffset : (overallState === 'SUCCESS' ? 0 : 490 - (490 * (storagePercentage / 100)))} 
+                strokeDashoffset={isAnimating ? dashOffset : (overallState === 'SUCCESS' ? 0 : (!isMounted ? 490 : 490 - (490 * (storagePercentage / 100))))} 
                 strokeLinecap="round"
               />
             </svg>
@@ -167,7 +174,11 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
         <div className="lg:col-span-8 flex flex-col gap-space-md">
           {/* Quick Stats Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-space-md">
-            <div className="bg-surface-container-low rounded-2xl p-space-md shadow-sm border border-surface-container-highest flex flex-col justify-between relative overflow-hidden group hover:-translate-y-0.5 hover:border-primary/40 transition-all duration-300">
+            <Link 
+              to="/files" 
+              className="bg-surface-container-low rounded-2xl p-space-md shadow-sm border border-surface-container-highest flex flex-col justify-between relative overflow-hidden group hover:-translate-y-0.5 hover:border-primary/40 transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              aria-label="View all files"
+            >
               <div className="w-10 h-10 rounded-xl bg-primary-container/20 text-primary flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
                 <span className="material-symbols-outlined text-[20px]">insert_drive_file</span>
               </div>
@@ -176,9 +187,13 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
                 <span className="font-label-mono text-caption text-on-surface-variant uppercase tracking-wider mt-1 block">Total Files</span>
               </div>
               <div className="absolute -bottom-6 -right-6 w-20 h-20 bg-primary/5 rounded-full blur-xl group-hover:bg-primary/10 transition-colors"></div>
-            </div>
+            </Link>
             
-            <div className="bg-surface-container-low rounded-2xl p-space-md shadow-sm border border-surface-container-highest flex flex-col justify-between relative overflow-hidden group hover:-translate-y-0.5 hover:border-secondary/40 transition-all duration-300">
+            <Link 
+              to="/files" 
+              className="bg-surface-container-low rounded-2xl p-space-md shadow-sm border border-surface-container-highest flex flex-col justify-between relative overflow-hidden group hover:-translate-y-0.5 hover:border-secondary/40 transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+              aria-label="View folders"
+            >
               <div className="w-10 h-10 rounded-xl bg-secondary-container/20 text-on-secondary-container flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
                 <span className="material-symbols-outlined text-[20px]">folder</span>
               </div>
@@ -187,9 +202,13 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
                 <span className="font-label-mono text-caption text-on-surface-variant uppercase tracking-wider mt-1 block">Total Folders</span>
               </div>
               <div className="absolute -bottom-6 -right-6 w-20 h-20 bg-secondary/5 rounded-full blur-xl group-hover:bg-secondary/10 transition-colors"></div>
-            </div>
+            </Link>
             
-            <div className="bg-surface-container-low rounded-2xl p-space-md shadow-sm border border-surface-container-highest flex flex-col justify-between relative overflow-hidden group hover:-translate-y-0.5 hover:border-[#FFD700]/40 transition-all duration-300">
+            <Link 
+              to="/favorites" 
+              className="bg-surface-container-low rounded-2xl p-space-md shadow-sm border border-surface-container-highest flex flex-col justify-between relative overflow-hidden group hover:-translate-y-0.5 hover:border-[#FFD700]/40 transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD700]"
+              aria-label="View favorite files"
+            >
               <div className="w-10 h-10 rounded-xl bg-[#FFD700]/10 text-[#FFD700] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
                 <span className="material-symbols-outlined text-[20px]" style={{fontVariationSettings: "'FILL' 1"}}>star</span>
               </div>
@@ -198,9 +217,13 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
                 <span className="font-label-mono text-caption text-on-surface-variant uppercase tracking-wider mt-1 block">Favorites</span>
               </div>
               <div className="absolute -bottom-6 -right-6 w-20 h-20 bg-[#FFD700]/5 rounded-full blur-xl group-hover:bg-[#FFD700]/10 transition-colors"></div>
-            </div>
+            </Link>
             
-            <div className="bg-surface-container-low rounded-2xl p-space-md shadow-sm border border-surface-container-highest flex flex-col justify-between relative overflow-hidden group hover:-translate-y-0.5 hover:border-tertiary/40 transition-all duration-300">
+            <Link 
+              to="/shared" 
+              className="bg-surface-container-low rounded-2xl p-space-md shadow-sm border border-surface-container-highest flex flex-col justify-between relative overflow-hidden group hover:-translate-y-0.5 hover:border-tertiary/40 transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tertiary"
+              aria-label="View shared items"
+            >
               <div className="w-10 h-10 rounded-xl bg-tertiary-container/20 text-on-tertiary-container flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
                 <span className="material-symbols-outlined text-[20px]">group</span>
               </div>
@@ -209,7 +232,7 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
                 <span className="font-label-mono text-caption text-on-surface-variant uppercase tracking-wider mt-1 block">Shared Items</span>
               </div>
               <div className="absolute -bottom-6 -right-6 w-20 h-20 bg-tertiary/5 rounded-full blur-xl group-hover:bg-tertiary/10 transition-colors"></div>
-            </div>
+            </Link>
           </div>
 
           {/* Storage Breakdown Horizontal Bars */}
@@ -238,7 +261,7 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
                     <div className="w-full h-2 rounded-full bg-surface-container-highest overflow-hidden">
                       <div 
                         className={`h-full rounded-full transition-all duration-1000 ease-out ${item.color}`} 
-                        style={{ width: item.size > 0 ? `${Math.max(2, percent)}%` : '0%' }}
+                        style={{ width: isMounted && item.size > 0 ? `${Math.max(2, percent)}%` : '0%' }}
                       ></div>
                     </div>
                   </div>
