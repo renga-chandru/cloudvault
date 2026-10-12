@@ -75,9 +75,10 @@ export default function Search() {
         <FilesGrid 
           drive={drive} 
           emptyState={
-            <div className="flex flex-col items-center justify-center bg-surface-container-low rounded-2xl p-space-xl border border-dashed border-surface-container-highest text-center py-24 sm:py-32 animate-in fade-in duration-300">
-              <div className="w-16 h-16 rounded-2xl bg-surface-container-high text-on-surface-variant flex items-center justify-center mb-5">
-                <span className="material-symbols-outlined text-[32px] text-primary">search</span>
+            <div className="flex flex-col items-center justify-center bg-surface-container-low/70 rounded-2xl p-space-xl border border-dashed border-surface-container-highest text-center py-20 sm:py-28 animate-in fade-in duration-300">
+              <div className="w-20 h-20 rounded-2xl bg-surface-container-high/60 border border-surface-container-highest flex items-center justify-center mb-5 shadow-inner relative group">
+                <div className="absolute inset-0 rounded-2xl bg-primary/5 blur-sm" />
+                <span className="material-symbols-outlined text-[36px] text-primary relative z-10 transition-transform group-hover:scale-110 duration-300">search</span>
               </div>
               
               {searchQuery ? (
@@ -90,7 +91,7 @@ export default function Search() {
                   </p>
                   <button 
                     onClick={handleClearSearch}
-                    className="px-5 py-2.5 bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest rounded-xl text-on-surface font-semibold text-body-sm flex items-center gap-2 transition-all"
+                    className="px-5 py-2.5 bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest rounded-xl text-on-surface font-semibold text-body-sm flex items-center gap-2 transition-all active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
                   >
                     <span className="material-symbols-outlined text-[18px]">arrow_back</span>
                     Back to All Files
@@ -106,8 +107,9 @@ export default function Search() {
                   </p>
                   <button 
                     onClick={() => navigate('/files')}
-                    className="px-5 py-2.5 bg-primary text-on-primary rounded-xl font-semibold text-body-sm flex items-center gap-2 transition-transform hover:scale-105 active:scale-95 shadow-[0_0_12px_rgba(0,229,255,0.25)]"
+                    className="px-5 py-2.5 bg-primary text-on-primary hover:brightness-110 active:scale-[0.98] rounded-xl font-semibold text-body-sm flex items-center gap-2 transition-all shadow-[0_0_15px_rgba(0,229,255,0.25)] hover:shadow-glow-cyan focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
                   >
+                    <span className="material-symbols-outlined text-[18px]">folder_open</span>
                     Browse Files
                   </button>
                 </>

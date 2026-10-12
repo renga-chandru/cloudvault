@@ -1,6 +1,7 @@
 import React from 'react';
 import { useCloudDrive } from '../hooks/useCloudDrive';
 import CloudDriveModals from '../components/CloudDriveModals';
+import UploadQueue from '../components/UploadQueue';
 import FilesGrid from '../components/FilesGrid';
 
 export default function Recent() {
@@ -8,18 +9,32 @@ export default function Recent() {
 
   return (
     <div className="min-h-full transition-colors duration-300">
-      <div className="flex items-center justify-between gap-space-md p-2 mb-6">
-        <h1 className="font-headline-xl text-headline-xl text-on-surface tracking-tight animate-in slide-in-from-left-4 duration-500">Recent</h1>
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-2 mb-6">
+        <div>
+          <h1 className="font-headline-xl text-headline-xl text-on-surface tracking-tight animate-in slide-in-from-left-4 duration-500">
+            Recent Files
+          </h1>
+          <p className="font-body-md text-body-md text-on-surface-variant mt-1">
+            Quickly resume work on files and folders you have recently created, modified, or viewed.
+          </p>
+        </div>
       </div>
+
+      <UploadQueue drive={drive} />
 
       <div className="mx-2 mt-4">
         <FilesGrid 
           drive={drive} 
           emptyState={
-            <div className="flex flex-col items-center justify-center bg-surface-container-low rounded-2xl p-space-xl border border-dashed border-surface-container-highest text-center py-32 animate-in fade-in duration-300">
-              <div className="w-16 h-16 rounded-full bg-surface-container-high text-on-surface-variant flex items-center justify-center mb-4"><span className="material-symbols-outlined text-[32px]">schedule</span></div>
-              <h3 className="font-headline-lg text-headline-sm text-on-surface mb-2">No recent activity</h3>
-              <p className="font-body-md text-on-surface-variant max-w-sm mb-6">Your recent files will appear here.</p>
+            <div className="flex flex-col items-center justify-center bg-surface-container-low rounded-2xl p-8 sm:p-12 border border-dashed border-border-medium text-center py-24 animate-in fade-in duration-300">
+              <div className="w-16 h-16 rounded-2xl bg-surface-container-high text-primary flex items-center justify-center mb-4 ring-1 ring-primary/20 shadow-sm">
+                <span className="material-symbols-outlined text-[32px]">schedule</span>
+              </div>
+              <h3 className="font-headline-lg text-headline-sm text-on-surface mb-2 font-semibold">No recent activity</h3>
+              <p className="font-body-md text-body-sm text-on-surface-variant max-w-sm">
+                Files and folders you interact with across your CloudVault drive will appear here automatically.
+              </p>
             </div>
           }
         />

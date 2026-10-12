@@ -36,7 +36,7 @@ export default function UploadQueue({ drive }: { drive: any }) {
       case 'QUEUED':
         return <span className="material-symbols-outlined text-[18px] text-on-surface-variant">schedule</span>;
       case 'UPLOADING':
-        return <span className="material-symbols-outlined text-[18px] text-primary animate-bounce">cloud_upload</span>;
+        return <span className="material-symbols-outlined text-[18px] text-primary animate-pulse">cloud_upload</span>;
       case 'PROCESSING':
         return <span className="material-symbols-outlined text-[18px] text-[#00F2FE] animate-spin">sync</span>;
       case 'SUCCESS':
