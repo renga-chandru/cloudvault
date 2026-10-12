@@ -126,6 +126,7 @@ export default function ProminentTransferCard() {
         {/* Universal CloudVault Logo Loader with Glowing Neon Cyan Ring and Exact Percentage */}
         <div className="relative mb-3 flex items-center justify-center">
           <CloudVaultLoader
+            key={activeTask.id}
             size={84}
             progress={activeTask.progress}
             status={loaderStatus}
@@ -144,9 +145,15 @@ export default function ProminentTransferCard() {
 
         {/* Byte Telemetry */}
         <div className="flex items-center gap-2 text-on-surface-variant font-label-mono text-body-sm mb-4">
-          <span>{formatBytes(activeTask.bytesTransferred)}</span>
-          <span className="opacity-50">/</span>
-          <span>{formatBytes(activeTask.totalBytes)}</span>
+          {activeTask.totalBytes && activeTask.totalBytes > 0 ? (
+            <>
+              <span>{formatBytes(activeTask.bytesTransferred)}</span>
+              <span className="opacity-50">/</span>
+              <span>{formatBytes(activeTask.totalBytes)}</span>
+            </>
+          ) : (
+            <span>{formatBytes(activeTask.bytesTransferred)} transferred</span>
+          )}
           {activeTask.speedBps && activeTask.speedBps > 0 && isTransferring && (
             <>
               <span className="opacity-30">•</span>

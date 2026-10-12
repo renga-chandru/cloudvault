@@ -244,9 +244,11 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
     useTransferStore.getState().cancelTask(taskId);
   };
 
-  const handleDownload = async (fileId: string, filename: string, e?: React.MouseEvent) => {
+  const handleDownload = async (fileId: string, filename: string, e?: React.MouseEvent, fileSize?: number) => {
     if (e) e.stopPropagation();
-    await useTransferStore.getState().downloadFile({ id: fileId, name: filename });
+    const foundFile = files.find((f: any) => f._id === fileId);
+    const size = fileSize || foundFile?.size;
+    await useTransferStore.getState().downloadFile({ id: fileId, name: filename, size });
   };
 
   const cancelDownload = (downloadId: string) => {

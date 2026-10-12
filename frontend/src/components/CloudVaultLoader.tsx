@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 export interface CloudVaultLoaderProps {
   /** Outer diameter in pixels (e.g. 32, 40, 64, 80, 96). Default is 64 */
@@ -37,8 +37,83 @@ export default function CloudVaultLoader({
   const circumference = 2 * Math.PI * radius; // ~276.46
   
   const isDeterminate = progress !== null && progress !== undefined && status !== 'cancelled' && status !== 'error';
-  const clampedProgress = isDeterminate ? Math.min(100, Math.max(0, progress)) : 0;
-  const strokeDashoffset = circumference - (circumference * clampedProgress) / 100;
+  const targetProgress = isDeterminate ? Math.min(100, Math.max(0, progress)) : 0;
+
+  // Smooth visual progress interpolation (shared between ring and percentage text)
+  const [animatedProgress, setAnimatedProgress] = useState(targetProgress);
+  const animRef = useRef<number | null>(null);
+  const currentProgressRef = useRef(targetProgress);
+
+  useEffect(() => {
+    if (!isDeterminate) {
+      currentProgressRef.current = targetProgress;
+      setAnimatedProgress(targetProgress);
+      if (animRef.current) {
+        cancelAnimationFrame(animRef.current);
+        animRef.current = null;
+      }
+      return;
+    }
+
+    // Check prefers-reduced-motion
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion) {
+      currentProgressRef.current = targetProgress;
+      setAnimatedProgress(targetProgress);
+      return;
+    }
+
+    // If target jumps backwards (e.g. new transfer or tab reset), snap immediately
+    if (targetProgress < currentProgressRef.current) {
+      currentProgressRef.current = targetProgress;
+      setAnimatedProgress(targetProgress);
+      if (animRef.current) {
+        cancelAnimationFrame(animRef.current);
+        animRef.current = null;
+      }
+      return;
+    }
+
+    // Frame-rate independent exponential interpolation loop
+    let lastTime = performance.now();
+    const animate = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      const diff = targetProgress - currentProgressRef.current;
+      if (Math.abs(diff) < 0.2) {
+        currentProgressRef.current = targetProgress;
+        setAnimatedProgress(targetProgress);
+        animRef.current = null;
+        return;
+      }
+
+      // Smooth step towards target (reaches ~95% within 220ms, settling smoothly)
+      const step = diff * (1 - Math.exp(-14 * dt));
+      currentProgressRef.current += step;
+      setAnimatedProgress(currentProgressRef.current);
+
+      animRef.current = requestAnimationFrame(animate);
+    };
+
+    if (animRef.current) {
+      cancelAnimationFrame(animRef.current);
+    }
+    animRef.current = requestAnimationFrame(animate);
+
+    return () => {
+      if (animRef.current) {
+        cancelAnimationFrame(animRef.current);
+        animRef.current = null;
+      }
+    };
+  }, [targetProgress, isDeterminate, status]);
+
+  const strokeDashoffset = circumference - (circumference * animatedProgress) / 100;
 
   // Determine stroke color and glow filter based on status
   let strokeColor = '#00E5FF'; // CloudVault Primary Cyan
@@ -67,7 +142,7 @@ export default function CloudVaultLoader({
     containerVariantClasses = 'flex flex-col items-center justify-center bg-surface-container-low/95 border border-outline-variant/60 rounded-3xl p-8 shadow-2xl backdrop-blur-xl max-w-sm w-full mx-auto animate-in zoom-in-95 duration-200';
   }
 
-  const accessibleText = ariaLabel || label || (isDeterminate ? `${Math.round(clampedProgress)}% completed` : 'Loading CloudVault...');
+  const accessibleText = ariaLabel || label || (isDeterminate ? `${Math.round(animatedProgress)}% completed` : 'Loading CloudVault...');
 
   return (
     <div 
@@ -103,7 +178,7 @@ export default function CloudVaultLoader({
           />
 
           {isDeterminate ? (
-            /* Behavior Two: Determinate Progress Ring (Starts at 12 o'clock, fills clockwise with neon glow) */
+            /* Behavior Two: Determinate Progress Ring (Starts at 12 o'clock, fills clockwise with neon glow, smoothly animated via RAF) */
             <circle 
               cx="50" 
               cy="50" 
@@ -114,7 +189,7 @@ export default function CloudVaultLoader({
               strokeDasharray={circumference} 
               strokeDashoffset={strokeDashoffset} 
               fill="none" 
-              className="origin-center -rotate-90 transition-[stroke-dashoffset] duration-200 ease-out" 
+              className="origin-center -rotate-90" 
               style={{ filter: filterGlow }}
             />
           ) : (
@@ -147,7 +222,7 @@ export default function CloudVaultLoader({
         </div>
       </div>
 
-      {/* Behavior Two: Prominent accurate percentage displayed directly below the logo and ring */}
+      {/* Behavior Two: Prominent accurate percentage displayed directly below the logo and ring, animated in sync */}
       {isDeterminate && showPercentage && (
         <div 
           className="font-metric-mono-lg text-primary font-bold tracking-tight text-center mt-2.5 select-none transition-all"
@@ -156,7 +231,7 @@ export default function CloudVaultLoader({
             textShadow: '0 0 14px rgba(0, 229, 255, 0.45)'
           }}
         >
-          {Math.round(clampedProgress)}%
+          {Math.round(animatedProgress)}%
         </div>
       )}
 

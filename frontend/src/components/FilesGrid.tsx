@@ -520,7 +520,7 @@ export default function FilesGrid({ drive, emptyState }: FilesGridProps) {
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         setActiveMenu(null);
-                                        handleDownload(file._id, file.name, e);
+                                        handleDownload(file._id, file.name, e, file.size);
                                       }}
                                       className="w-full text-left px-3.5 py-2 hover:bg-surface-container text-on-surface flex items-center gap-2.5 font-body-sm text-body-sm transition-colors"
                                     >
@@ -850,7 +850,7 @@ export default function FilesGrid({ drive, emptyState }: FilesGridProps) {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setActiveMenu(null);
-                                  handleDownload(file._id, file.name, e);
+                                  handleDownload(file._id, file.name, e, file.size);
                                 }}
                                 className="w-full text-left px-3.5 py-2 hover:bg-surface-container text-on-surface flex items-center gap-2.5 font-body-sm text-body-sm transition-colors"
                               >

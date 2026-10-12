@@ -199,6 +199,9 @@ export const useTransferStore = create<TransferStoreState>((set, get) => ({
       activeTaskId: taskId
     }));
 
+    let lastLoaded = 0;
+    let lastTime = Date.now();
+
     try {
       const response = await axios.get(`http://localhost:3000/api/files/${file.id}/download`, {
         headers: { Authorization: token ? `Bearer ${token}` : '' },
@@ -207,6 +210,14 @@ export const useTransferStore = create<TransferStoreState>((set, get) => ({
         onDownloadProgress: (progressEvent) => {
           const loaded = progressEvent.loaded;
           const total = progressEvent.total || file.size || 0;
+          const now = Date.now();
+          const elapsedSec = (now - lastTime) / 1000;
+          let speed = 0;
+          if (elapsedSec > 0.3) {
+            speed = Math.round((loaded - lastLoaded) / elapsedSec);
+            lastLoaded = loaded;
+            lastTime = now;
+          }
 
           if (total > 0) {
             const rawPercentage = Math.round((loaded * 100) / total);
@@ -214,7 +225,13 @@ export const useTransferStore = create<TransferStoreState>((set, get) => ({
             set((state) => ({
               tasks: state.tasks.map((t) =>
                 t.id === taskId
-                  ? { ...t, bytesTransferred: loaded, totalBytes: total, progress }
+                  ? {
+                      ...t,
+                      bytesTransferred: loaded,
+                      totalBytes: total,
+                      progress,
+                      speedBps: speed > 0 ? speed : t.speedBps
+                    }
                   : t
               )
             }));
@@ -222,7 +239,14 @@ export const useTransferStore = create<TransferStoreState>((set, get) => ({
             // Indeterminate download size
             set((state) => ({
               tasks: state.tasks.map((t) =>
-                t.id === taskId ? { ...t, bytesTransferred: loaded, progress: null as any } : t
+                t.id === taskId
+                  ? {
+                      ...t,
+                      bytesTransferred: loaded,
+                      progress: null as any,
+                      speedBps: speed > 0 ? speed : t.speedBps
+                    }
+                  : t
               )
             }));
           }

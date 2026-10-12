@@ -58,7 +58,7 @@ export default function CloudDriveModals({ drive }: { drive: any }) {
           <p className="font-body-sm text-on-surface-variant mb-6">The file preview could not be retrieved from the server. You can still download the original file directly.</p>
           {previewFile && (
             <button 
-              onClick={(e) => handleDownload(previewFile._id, previewFile.name, e)} 
+              onClick={(e) => handleDownload(previewFile._id, previewFile.name, e, previewFile.size)} 
               className="px-5 py-2.5 bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary rounded-xl font-semibold flex items-center gap-2 mx-auto transition-all shadow-sm"
             >
               <span className="material-symbols-outlined text-[20px]">download</span> Download File
@@ -82,7 +82,7 @@ export default function CloudDriveModals({ drive }: { drive: any }) {
           </p>
           <div className="flex items-center gap-3">
             <button 
-              onClick={(e) => handleDownload(previewFile._id, previewFile.name, e)} 
+              onClick={(e) => handleDownload(previewFile._id, previewFile.name, e, previewFile.size)} 
               className="px-5 py-2.5 bg-primary text-on-primary rounded-xl font-semibold flex items-center gap-2 transition-transform hover:scale-105 active:scale-95 shadow-[0_0_15px_rgba(0,229,255,0.3)]"
             >
               <span className="material-symbols-outlined text-[20px]">download</span> Download File
@@ -322,7 +322,7 @@ export default function CloudDriveModals({ drive }: { drive: any }) {
 
             <div className="flex items-center gap-2.5 shrink-0">
               <button 
-                onClick={(e) => handleDownload(previewFile._id, previewFile.name, e)} 
+                onClick={(e) => handleDownload(previewFile._id, previewFile.name, e, previewFile.size)} 
                 className="px-4 py-2 bg-surface-container hover:bg-surface-container-high border border-surface-container-highest hover:border-primary/40 rounded-xl text-on-surface flex items-center gap-2 font-medium text-body-sm transition-all group"
                 title="Download original file"
               >

@@ -20,7 +20,9 @@ const port = process.env.PORT || 3000;
 // Connect to database
 connectDB();
 
-app.use(cors());
+app.use(cors({
+  exposedHeaders: ['Content-Length', 'Content-Disposition']
+}));
 app.use(express.json());
 
 app.use('/api/auth', authRoutes);
