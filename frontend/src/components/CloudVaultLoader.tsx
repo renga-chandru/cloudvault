@@ -37,7 +37,7 @@ export default function CloudVaultLoader({
   const circumference = 2 * Math.PI * radius; // ~276.46
   
   const isDeterminate = progress !== null && progress !== undefined && status !== 'cancelled' && status !== 'error';
-  const targetProgress = isDeterminate ? Math.min(100, Math.max(0, progress)) : 0;
+  const targetProgress = status === 'success' ? 100 : (isDeterminate ? Math.min(100, Math.max(0, progress)) : 0);
 
   // Smooth visual progress interpolation (shared between ring and percentage text)
   const [animatedProgress, setAnimatedProgress] = useState(targetProgress);
@@ -85,15 +85,15 @@ export default function CloudVaultLoader({
       lastTime = now;
 
       const diff = targetProgress - currentProgressRef.current;
-      if (Math.abs(diff) < 0.2) {
+      if (Math.abs(diff) < 0.2 || (targetProgress === 100 && currentProgressRef.current >= 99.5)) {
         currentProgressRef.current = targetProgress;
         setAnimatedProgress(targetProgress);
         animRef.current = null;
         return;
       }
 
-      // Smooth step towards target (reaches ~95% within 220ms, settling smoothly)
-      const step = diff * (1 - Math.exp(-14 * dt));
+      // Smooth spring step towards target (reaches ~95% within 200ms, settling smoothly)
+      const step = diff * (1 - Math.exp(-15 * dt));
       currentProgressRef.current += step;
       setAnimatedProgress(currentProgressRef.current);
 
@@ -115,19 +115,19 @@ export default function CloudVaultLoader({
 
   const strokeDashoffset = circumference - (circumference * animatedProgress) / 100;
 
-  // Determine stroke color and glow filter based on status
-  let strokeColor = '#00E5FF'; // CloudVault Primary Cyan
-  let filterGlow = 'drop-shadow(0 0 8px rgba(0, 229, 255, 0.8)) drop-shadow(0 0 16px rgba(0, 229, 255, 0.4))';
+  // Calibrated stroke color and subtle glow filter based on status
+  let strokeColor = '#00D2EA'; // CloudVault Calibrated Arctic Cyan
+  let filterGlow = 'drop-shadow(0 0 3.5px rgba(0, 210, 234, 0.40)) drop-shadow(0 0 8px rgba(0, 210, 234, 0.15))';
   
   if (status === 'error') {
     strokeColor = '#EF4444';
-    filterGlow = 'drop-shadow(0 0 8px rgba(239, 68, 68, 0.8)) drop-shadow(0 0 16px rgba(239, 68, 68, 0.4))';
+    filterGlow = 'drop-shadow(0 0 3.5px rgba(239, 68, 68, 0.40)) drop-shadow(0 0 8px rgba(239, 68, 68, 0.15))';
   } else if (status === 'cancelled') {
     strokeColor = '#94A3B8';
     filterGlow = 'none';
   } else if (status === 'success') {
-    strokeColor = '#00E5FF';
-    filterGlow = 'drop-shadow(0 0 10px rgba(0, 229, 255, 0.9)) drop-shadow(0 0 20px rgba(0, 229, 255, 0.5))';
+    strokeColor = '#00D2EA';
+    filterGlow = 'drop-shadow(0 0 4.5px rgba(0, 210, 234, 0.50)) drop-shadow(0 0 10px rgba(0, 210, 234, 0.20))';
   }
 
   // Base container layout classes depending on variant
@@ -151,14 +151,14 @@ export default function CloudVaultLoader({
       aria-label={accessibleText}
       aria-live="polite"
     >
-      {/* Outer circular ring with centered CloudVault logo and cyan neon glow */}
+      {/* Outer circular ring with centered CloudVault logo and refined cyan glow */}
       <div 
         className="relative flex items-center justify-center shrink-0 select-none" 
         style={{ width: size, height: size }}
       >
         {/* Subtle ambient cyan radial glow behind logo */}
         <div 
-          className="absolute inset-0 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,229,255,0.18),transparent_72%)] pointer-events-none motion-reduce:hidden" 
+          className="absolute inset-0 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,210,234,0.12),transparent_72%)] pointer-events-none motion-reduce:hidden" 
         />
 
         <svg 
@@ -172,13 +172,13 @@ export default function CloudVaultLoader({
             cx="50" 
             cy="50" 
             r={radius} 
-            stroke="rgba(36, 46, 61, 0.65)" 
+            stroke="rgba(255, 255, 255, 0.08)" 
             strokeWidth="3.5" 
             fill="none" 
           />
 
           {isDeterminate ? (
-            /* Behavior Two: Determinate Progress Ring (Starts at 12 o'clock, fills clockwise with neon glow, smoothly animated via RAF) */
+            /* Behavior Two: Determinate Progress Ring (Starts at 12 o'clock, fills clockwise with refined illumination) */
             <circle 
               cx="50" 
               cy="50" 
@@ -193,7 +193,7 @@ export default function CloudVaultLoader({
               style={{ filter: filterGlow }}
             />
           ) : (
-            /* Behavior One: Ordinary Rotating Ring (Smooth clockwise rotation with cyan neon glow, no percentage) */
+            /* Behavior One: Ordinary Rotating Ring (Smooth clockwise rotation with refined illumination) */
             <circle 
               cx="50" 
               cy="50" 
@@ -211,7 +211,7 @@ export default function CloudVaultLoader({
 
         {/* Centered CloudVault logo - circularly cropped to eliminate square background and preserve artwork */}
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div className="w-[68%] h-[68%] rounded-full overflow-hidden bg-[#080C11] border border-primary/25 shadow-[inset_0_0_10px_rgba(0,0,0,0.85),0_0_8px_rgba(0,229,255,0.2)] flex items-center justify-center">
+          <div className="w-[68%] h-[68%] rounded-full overflow-hidden bg-[#080B0F] border border-primary/20 shadow-[inset_0_0_10px_rgba(0,0,0,0.85),0_0_6px_rgba(0,210,234,0.15)] flex items-center justify-center">
             <img 
               src="/assets/logo.svg" 
               alt="CloudVault" 
@@ -225,13 +225,14 @@ export default function CloudVaultLoader({
       {/* Behavior Two: Prominent accurate percentage displayed directly below the logo and ring, animated in sync */}
       {isDeterminate && showPercentage && (
         <div 
-          className="font-metric-mono-lg text-primary font-bold tracking-tight text-center mt-2.5 select-none transition-all"
+          className="font-metric-mono-lg tabular-nums text-primary font-bold tracking-tight text-center mt-2.5 select-none transition-all inline-flex items-baseline justify-center"
           style={{ 
             fontSize: variant === 'prominent' ? 28 : Math.max(13, Math.round(size * 0.24)),
-            textShadow: '0 0 14px rgba(0, 229, 255, 0.45)'
+            textShadow: '0 0 8px rgba(0, 210, 234, 0.30)'
           }}
         >
-          {Math.round(animatedProgress)}%
+          <span>{Math.round(animatedProgress)}</span>
+          <span className="text-[0.68em] font-medium opacity-85 ml-0.5 tracking-normal">%</span>
         </div>
       )}
 

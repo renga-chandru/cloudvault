@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useCloudDrive } from '../hooks/useCloudDrive';
-import CloudVaultLoader from '../components/CloudVaultLoader';
+import StorageSkeleton from '../components/skeletons/StorageSkeleton';
+import { useSmartLoading } from '../hooks/useSmartLoading';
 
 export default function Storage() {
   const drive = useCloudDrive({ mode: 'overview' });
@@ -12,12 +13,14 @@ export default function Storage() {
     return () => clearTimeout(timer);
   }, []);
 
-  if (isLoading && (!storage || storage.totalBytes === 0)) {
-    return (
-      <div className="flex-1 flex items-center justify-center min-h-[50vh] py-24">
-        <CloudVaultLoader size={76} label="Loading storage analytics..." />
-      </div>
-    );
+  const isBlockingLoading = isLoading && (!storage || storage.totalBytes === 0);
+  const showSkeleton = useSmartLoading(isBlockingLoading, {
+    immediate: true,
+    minVisibleMs: 300
+  });
+
+  if (showSkeleton && (!storage || storage.totalBytes === 0)) {
+    return <StorageSkeleton />;
   }
 
   const totalBytes = storage?.totalBytes ?? 0;
@@ -25,9 +28,9 @@ export default function Storage() {
 
   const breakdownCategories = [
     { label: 'Documents', size: storage?.breakdown?.documents ?? 0, color: 'bg-primary', icon: 'description', textClass: 'text-primary' },
-    { label: 'Images', size: storage?.breakdown?.images ?? 0, color: 'bg-[#00F2FE]', icon: 'image', textClass: 'text-[#00F2FE]' },
-    { label: 'Videos', size: storage?.breakdown?.videos ?? 0, color: 'bg-[#A78BFA]', icon: 'movie', textClass: 'text-[#A78BFA]' },
-    { label: 'Other', size: storage?.breakdown?.other ?? 0, color: 'bg-[#94A3B8]', icon: 'folder_zip', textClass: 'text-[#94A3B8]' }
+    { label: 'Images', size: storage?.breakdown?.images ?? 0, color: 'bg-accent-sky', icon: 'image', textClass: 'text-accent-sky' },
+    { label: 'Videos', size: storage?.breakdown?.videos ?? 0, color: 'bg-secondary', icon: 'movie', textClass: 'text-secondary' },
+    { label: 'Other', size: storage?.breakdown?.other ?? 0, color: 'bg-slate-400', icon: 'folder_zip', textClass: 'text-slate-400' }
   ];
 
   return (
@@ -43,9 +46,15 @@ export default function Storage() {
         </div>
       </div>
 
+      {isLoading && (
+        <div className="mx-2 mb-3 h-0.5 bg-primary/20 overflow-hidden rounded-full z-10" role="progressbar" aria-label="Refreshing storage analytics...">
+          <div className="h-full w-1/3 bg-primary animate-[vaultShimmer_1.4s_ease-in-out_infinite] rounded-full" />
+        </div>
+      )}
+
       <div className="mx-2 mt-4 bg-surface-container-low rounded-2xl p-6 sm:p-10 shadow-sm border border-border-subtle/50 flex flex-col items-center py-12 animate-in fade-in duration-300 relative overflow-hidden">
-        <div className="absolute -top-32 -left-20 w-96 h-96 rounded-full bg-secondary-container/10 blur-[110px] pointer-events-none"></div>
-        <div className="absolute -bottom-24 -right-16 w-80 h-80 rounded-full bg-primary-container/10 blur-[90px] pointer-events-none"></div>
+        <div className="absolute -top-32 -left-20 w-80 h-80 rounded-full bg-secondary-container/10 blur-[80px] pointer-events-none"></div>
+        <div className="absolute -bottom-24 -right-16 w-72 h-72 rounded-full bg-primary-container/10 blur-[72px] pointer-events-none"></div>
 
         {/* Circular Orbital Gauge */}
         <div className="relative w-64 h-64 flex items-center justify-center shrink-0 mb-8 z-10">
@@ -62,7 +71,7 @@ export default function Storage() {
             />
             {/* Active Cyan Progress Stroke with smooth sweep */}
             <circle 
-              className="text-primary transition-all duration-1000 ease-out drop-shadow-[0_0_10px_rgba(0,229,255,0.45)]" 
+              className="text-primary transition-all duration-1000 ease-out drop-shadow-[0_0_8px_rgba(0,210,234,0.35)]" 
               cx="100" cy="100" fill="none" r="78" stroke="currentColor" 
               strokeWidth={10} 
               strokeDasharray="490" 
@@ -71,10 +80,10 @@ export default function Storage() {
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center z-10 select-none">
-            <span className="font-metric-mono-lg text-[44px] text-primary font-bold leading-none tracking-tight drop-shadow-[0_0_12px_rgba(0,229,255,0.3)]">
+            <span className="font-metric-mono-lg tabular-nums text-[44px] text-primary font-bold leading-none tracking-tight drop-shadow-[0_0_8px_rgba(0,210,234,0.25)]">
               {percentage}%
             </span>
-            <span className="font-label-mono text-caption text-on-surface-variant tracking-widest uppercase mt-2">
+            <span className="font-label-mono tabular-nums text-caption text-on-surface-variant tracking-widest uppercase mt-2">
               {formatBytes(totalBytes)} of 5 GB
             </span>
           </div>
@@ -91,7 +100,7 @@ export default function Storage() {
                 <span className={`material-symbols-outlined text-[18px] ${item.textClass}`}>{item.icon}</span>
               </div>
               <span className="font-body-md text-caption text-on-surface-variant mb-1">{item.label}</span>
-              <span className="font-metric-mono-lg text-body-md text-on-surface font-semibold">{formatBytes(item.size)}</span>
+              <span className="font-metric-mono-lg tabular-nums text-body-md text-on-surface font-semibold">{formatBytes(item.size)}</span>
             </div>
           ))}
         </div>

@@ -79,6 +79,9 @@ export default function TopBar({ onToggleMobileNav, isMobileNavOpen = false }: T
   const notificationsRef = useRef<HTMLDivElement>(null);
   const helpRef = useRef<HTMLDivElement>(null);
 
+  // Non-blocking refresh state
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
   if (urlQuery !== prevUrlQuery) {
     setPrevUrlQuery(urlQuery);
     setSearchQuery(urlQuery);
@@ -100,6 +103,15 @@ export default function TopBar({ onToggleMobileNav, isMobileNavOpen = false }: T
         setIsLoadingNotifications(false);
       });
   }, []);
+
+  const handleRefresh = useCallback(() => {
+    setIsRefreshing(true);
+    window.dispatchEvent(new CustomEvent('cloudvault-refresh'));
+    fetchNotifications();
+    setTimeout(() => {
+      setIsRefreshing(false);
+    }, 600);
+  }, [fetchNotifications]);
 
   useEffect(() => {
     let isSubscribed = true;
@@ -300,6 +312,20 @@ export default function TopBar({ onToggleMobileNav, isMobileNavOpen = false }: T
             )}
           </button>
         )}
+
+        {/* Vault Data Refresh Action Trigger */}
+        <button
+          type="button"
+          id="topbar-refresh-button"
+          onClick={handleRefresh}
+          className="p-2 rounded-lg transition-colors flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          aria-label="Refresh vault data"
+          title="Refresh vault data"
+        >
+          <span className={`material-symbols-outlined text-[20px] sm:text-[22px] transition-transform duration-300 ${isRefreshing ? 'animate-spin text-primary' : ''}`}>
+            refresh
+          </span>
+        </button>
 
         {/* Notifications Flyout Trigger & Panel */}
         <div className="relative" ref={notificationsRef}>

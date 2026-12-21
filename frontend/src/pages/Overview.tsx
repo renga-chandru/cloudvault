@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { useCloudDrive } from '../hooks/useCloudDrive';
 import CloudDriveModals from '../components/CloudDriveModals';
 import UploadQueue from '../components/UploadQueue';
-import CloudVaultLoader from '../components/CloudVaultLoader';
+import OverviewSkeleton from '../components/skeletons/OverviewSkeleton';
+import { useSmartLoading } from '../hooks/useSmartLoading';
 
 function getRelativeTime(dateStr: string, currentTime: number): string {
   if (!dateStr) return '';
@@ -48,12 +49,14 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
     formatBytes, calculatePercentage, isAnimating, dashOffset, fileInputRef
   } = drive;
 
-  if (isLoading && !analytics) {
-    return (
-      <div className="flex-1 flex items-center justify-center min-h-[50vh] py-24">
-        <CloudVaultLoader size={76} label="Loading dashboard telemetry..." />
-      </div>
-    );
+  const isBlockingLoading = isLoading && !analytics;
+  const showSkeleton = useSmartLoading(isBlockingLoading, {
+    immediate: true,
+    minVisibleMs: 300
+  });
+
+  if (showSkeleton && !analytics) {
+    return <OverviewSkeleton greeting={greeting} firstName={firstName} />;
   }
 
   if (!analytics && !isLoading) {
@@ -66,10 +69,15 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
           <h3 className="font-headline-sm text-on-surface mb-2">Unable to load analytics</h3>
           <p className="font-body-sm text-on-surface-variant mb-6">Unable to connect to your CloudVault storage telemetry. Please refresh the page.</p>
           <button 
-            onClick={() => window.location.reload()} 
-            className="px-5 py-2.5 bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary rounded-xl font-semibold text-body-sm transition-all shadow-sm"
+            type="button"
+            id="overview-retry-refresh"
+            onClick={() => drive.refresh()} 
+            className="px-5 py-2.5 bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary rounded-xl font-semibold text-body-sm transition-all shadow-sm flex items-center justify-center gap-2 mx-auto"
           >
-            Refresh Dashboard
+            <span className={`material-symbols-outlined text-[18px] ${drive.isRefreshing ? 'animate-spin' : ''}`}>
+              refresh
+            </span>
+            <span>Refresh Dashboard</span>
           </button>
         </div>
       </div>
@@ -81,9 +89,9 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
 
   const breakdownItems = [
     { label: 'Documents', size: storage?.breakdown?.documents ?? 0, color: 'bg-primary', icon: 'description', textClass: 'text-primary' },
-    { label: 'Images', size: storage?.breakdown?.images ?? 0, color: 'bg-[#00F2FE]', icon: 'image', textClass: 'text-[#00F2FE]' },
-    { label: 'Videos', size: storage?.breakdown?.videos ?? 0, color: 'bg-[#A78BFA]', icon: 'movie', textClass: 'text-[#A78BFA]' },
-    { label: 'Other', size: storage?.breakdown?.other ?? 0, color: 'bg-[#94A3B8]', icon: 'folder_zip', textClass: 'text-[#94A3B8]' }
+    { label: 'Images', size: storage?.breakdown?.images ?? 0, color: 'bg-accent-sky', icon: 'image', textClass: 'text-accent-sky' },
+    { label: 'Videos', size: storage?.breakdown?.videos ?? 0, color: 'bg-secondary', icon: 'movie', textClass: 'text-secondary' },
+    { label: 'Other', size: storage?.breakdown?.other ?? 0, color: 'bg-slate-400', icon: 'folder_zip', textClass: 'text-slate-400' }
   ];
 
   const actionIcons: Record<string, { icon: string, color: string }> = {
@@ -111,17 +119,23 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
         </p>
       </div>
 
+      {isLoading && (
+        <div className="mx-2 mb-3 h-0.5 bg-primary/20 overflow-hidden rounded-full z-10" role="progressbar" aria-label="Refreshing dashboard telemetry...">
+          <div className="h-full w-1/3 bg-primary animate-[vaultShimmer_1.4s_ease-in-out_infinite] rounded-full" />
+        </div>
+      )}
+
       <UploadQueue drive={drive} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-md mx-2">
         {/* Storage Telemetry Orbit Card */}
         <div className="lg:col-span-4 bg-surface-container-low rounded-2xl p-space-lg shadow-lg border border-surface-container-highest flex flex-col items-center justify-between relative overflow-hidden animate-in zoom-in-95 duration-500">
-          <div className="absolute -top-32 -left-20 w-96 h-96 rounded-full bg-secondary-container/10 blur-[110px] pointer-events-none"></div>
-          <div className="absolute -bottom-24 -right-16 w-80 h-80 rounded-full bg-primary-container/10 blur-[90px] pointer-events-none"></div>
+          <div className="absolute -top-32 -left-20 w-80 h-80 rounded-full bg-secondary-container/10 blur-[80px] pointer-events-none"></div>
+          <div className="absolute -bottom-24 -right-16 w-72 h-72 rounded-full bg-primary-container/10 blur-[72px] pointer-events-none"></div>
           
           <div className="w-full flex items-center justify-between mb-4 relative z-10">
             <h3 className="font-headline-sm text-body-md text-on-surface font-semibold tracking-tight">Storage Capacity</h3>
-            <span className="font-label-mono text-caption text-primary px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 font-medium">
+            <span className="font-label-mono tabular-nums text-caption text-primary px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 font-medium">
               5 GB Max
             </span>
           </div>
@@ -137,7 +151,7 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
               <circle className="text-surface-container-high transition-all duration-500" cx="100" cy="100" fill="none" r="78" stroke="currentColor" strokeWidth={isAnimating ? 6 : 10} />
               {/* Active Cyan Progress Stroke */}
               <circle 
-                className={`text-primary transition-all duration-1000 ease-out ${overallState === 'SUCCESS' ? 'text-[#00e5ff]' : ''} drop-shadow-[0_0_10px_rgba(0,229,255,0.45)]`} 
+                className={`text-primary transition-all duration-1000 ease-out ${overallState === 'SUCCESS' ? 'text-[#00d2ea]' : ''} drop-shadow-[0_0_8px_rgba(0,210,234,0.35)]`} 
                 cx="100" cy="100" fill="none" r="78" stroke="currentColor" 
                 strokeWidth={isAnimating || overallState === 'SUCCESS' ? 8 : 10} 
                 strokeDasharray="490" 
@@ -149,7 +163,7 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center z-10 select-none">
               {overallState === 'IDLE' ? (
                 <>
-                  <span className="font-metric-mono-lg text-[44px] text-primary font-bold leading-none tracking-tight transition-all drop-shadow-[0_0_12px_rgba(0,229,255,0.3)]">
+                  <span className="font-metric-mono-lg tabular-nums text-[44px] text-primary font-bold leading-none tracking-tight transition-all drop-shadow-[0_0_8px_rgba(0,210,234,0.25)]">
                     {storagePercentage}%
                   </span>
                   <span className="font-label-mono text-caption text-on-surface-variant tracking-widest uppercase mt-2">
@@ -163,7 +177,7 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
                     {isDragging ? 'Drop Files' : overallState}
                   </span>
                   {overallState === 'UPLOADING' && (
-                    <span className="font-metric-mono-lg text-headline-sm text-on-surface mt-1">
+                    <span className="font-metric-mono-lg tabular-nums text-headline-sm text-on-surface mt-1">
                       {Math.round(overallProgress)}%
                     </span>
                   )}
@@ -175,7 +189,7 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
           <div className="w-full relative z-10 mt-3 bg-surface-container/60 border border-surface-container-highest py-3 px-4 rounded-xl flex items-center justify-between">
             <span className="font-body-sm text-on-surface-variant">Allocated</span>
             <div className="flex items-center gap-1.5">
-              <span className="font-metric-mono-lg text-body-md text-on-surface font-semibold">{formatBytes(totalBytes)}</span>
+              <span className="font-metric-mono-lg tabular-nums text-body-md text-on-surface font-semibold">{formatBytes(totalBytes)}</span>
               <span className="font-body-sm text-on-surface-variant">/ 5.0 GB</span>
             </div>
           </div>
@@ -194,7 +208,7 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
                 <span className="material-symbols-outlined text-[20px]">insert_drive_file</span>
               </div>
               <div>
-                <span className="font-metric-mono-lg text-headline-lg text-on-surface font-bold leading-none block">{analytics?.files || 0}</span>
+                <span className="font-metric-mono-lg tabular-nums text-headline-lg text-on-surface font-bold leading-none block">{analytics?.files || 0}</span>
                 <span className="font-label-mono text-caption text-on-surface-variant uppercase tracking-wider mt-1 block">Total Files</span>
               </div>
               <div className="absolute -bottom-6 -right-6 w-20 h-20 bg-primary/5 rounded-full blur-xl group-hover:bg-primary/10 transition-colors"></div>
@@ -209,7 +223,7 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
                 <span className="material-symbols-outlined text-[20px]">folder</span>
               </div>
               <div>
-                <span className="font-metric-mono-lg text-headline-lg text-on-surface font-bold leading-none block">{analytics?.folders || 0}</span>
+                <span className="font-metric-mono-lg tabular-nums text-headline-lg text-on-surface font-bold leading-none block">{analytics?.folders || 0}</span>
                 <span className="font-label-mono text-caption text-on-surface-variant uppercase tracking-wider mt-1 block">Total Folders</span>
               </div>
               <div className="absolute -bottom-6 -right-6 w-20 h-20 bg-secondary/5 rounded-full blur-xl group-hover:bg-secondary/10 transition-colors"></div>
@@ -224,7 +238,7 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
                 <span className="material-symbols-outlined text-[20px]" style={{fontVariationSettings: "'FILL' 1"}}>star</span>
               </div>
               <div>
-                <span className="font-metric-mono-lg text-headline-lg text-on-surface font-bold leading-none block">{analytics?.favorites || 0}</span>
+                <span className="font-metric-mono-lg tabular-nums text-headline-lg text-on-surface font-bold leading-none block">{analytics?.favorites || 0}</span>
                 <span className="font-label-mono text-caption text-on-surface-variant uppercase tracking-wider mt-1 block">Favorites</span>
               </div>
               <div className="absolute -bottom-6 -right-6 w-20 h-20 bg-[#FFD700]/5 rounded-full blur-xl group-hover:bg-[#FFD700]/10 transition-colors"></div>
@@ -239,7 +253,7 @@ export default function Overview({ mode = 'overview' }: { mode?: string }) {
                 <span className="material-symbols-outlined text-[20px]">group</span>
               </div>
               <div>
-                <span className="font-metric-mono-lg text-headline-lg text-on-surface font-bold leading-none block">{analytics?.totalShared || 0}</span>
+                <span className="font-metric-mono-lg tabular-nums text-headline-lg text-on-surface font-bold leading-none block">{analytics?.totalShared || 0}</span>
                 <span className="font-label-mono text-caption text-on-surface-variant uppercase tracking-wider mt-1 block">Shared Items</span>
               </div>
               <div className="absolute -bottom-6 -right-6 w-20 h-20 bg-tertiary/5 rounded-full blur-xl group-hover:bg-tertiary/10 transition-colors"></div>

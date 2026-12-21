@@ -1,4 +1,16 @@
 import { NavLink } from 'react-router-dom';
+import { 
+  LayoutGrid, 
+  Folder, 
+  Clock, 
+  Star, 
+  Users, 
+  Trash2, 
+  HardDrive, 
+  Settings, 
+  X, 
+  LogOut 
+} from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 
 interface SidebarProps {
@@ -12,7 +24,7 @@ export default function Sidebar({ isMobileOpen = false, onClose }: SidebarProps)
   const navLinkClass = ({ isActive }: { isActive: boolean }) => {
     return `flex items-center gap-3 px-3 py-2 rounded-lg transition-all duration-150 font-body-md text-body-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
       isActive 
-        ? 'bg-surface-container-high text-primary font-semibold shadow-[inset_2px_0_0_0_#00e5ff]' 
+        ? 'bg-surface-container-high text-primary font-semibold shadow-[inset_2px_0_0_0_#00d2ea]' 
         : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
     }`;
   };
@@ -57,7 +69,7 @@ export default function Sidebar({ isMobileOpen = false, onClose }: SidebarProps)
               className="lg:hidden p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label="Close navigation drawer"
             >
-              <span className="material-symbols-outlined text-[20px]">close</span>
+              <X className="w-5 h-5" strokeWidth={1.75} />
             </button>
           </div>
 
@@ -65,27 +77,27 @@ export default function Sidebar({ isMobileOpen = false, onClose }: SidebarProps)
           <div className="px-3 py-3">
             <nav className="flex flex-col gap-1" aria-label="Main navigation">
               <NavLink to="/" end className={navLinkClass} onClick={handleLinkClick}>
-                <span className="material-symbols-outlined text-[20px] shrink-0">grid_view</span>
+                <LayoutGrid className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                 <span>Overview</span>
               </NavLink>
               <NavLink to="/files" className={navLinkClass} onClick={handleLinkClick}>
-                <span className="material-symbols-outlined text-[20px] shrink-0">folder</span>
+                <Folder className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                 <span>My Files</span>
               </NavLink>
               <NavLink to="/recent" className={navLinkClass} onClick={handleLinkClick}>
-                <span className="material-symbols-outlined text-[20px] shrink-0">schedule</span>
+                <Clock className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                 <span>Recent</span>
               </NavLink>
               <NavLink to="/favorites" className={navLinkClass} onClick={handleLinkClick}>
-                <span className="material-symbols-outlined text-[20px] shrink-0">star</span>
+                <Star className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                 <span>Favorites</span>
               </NavLink>
               <NavLink to="/shared" className={navLinkClass} onClick={handleLinkClick}>
-                <span className="material-symbols-outlined text-[20px] shrink-0">group</span>
+                <Users className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                 <span>Shared with me</span>
               </NavLink>
               <NavLink to="/trash" className={navLinkClass} onClick={handleLinkClick}>
-                <span className="material-symbols-outlined text-[20px] shrink-0">delete</span>
+                <Trash2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                 <span>Trash</span>
               </NavLink>
             </nav>
@@ -94,11 +106,11 @@ export default function Sidebar({ isMobileOpen = false, onClose }: SidebarProps)
 
             <nav className="flex flex-col gap-1" aria-label="System navigation">
               <NavLink to="/storage" className={navLinkClass} onClick={handleLinkClick}>
-                <span className="material-symbols-outlined text-[20px] shrink-0">cloud</span>
+                <HardDrive className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                 <span>Storage</span>
               </NavLink>
               <NavLink to="/settings" className={navLinkClass} onClick={handleLinkClick}>
-                <span className="material-symbols-outlined text-[20px] shrink-0">settings</span>
+                <Settings className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                 <span>Settings</span>
               </NavLink>
             </nav>
@@ -124,7 +136,7 @@ export default function Sidebar({ isMobileOpen = false, onClose }: SidebarProps)
               title="Log out"
               aria-label="Log out of CloudVault"
             >
-              <span className="material-symbols-outlined text-[18px]">logout</span>
+              <LogOut className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
         </div>

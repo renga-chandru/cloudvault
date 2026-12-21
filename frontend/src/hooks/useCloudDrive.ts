@@ -36,17 +36,63 @@ export interface Breadcrumb {
   name: string;
 }
 
+// In-memory session cache to eliminate menu-switching loaders across sidebar destinations
+interface DriveCache {
+  storage: { totalBytes: number; breakdown: { documents: number; images: number; videos: number; other: number } } | null;
+  activities: any[] | null;
+  analytics: any | null;
+  dataByMode: Record<string, { files: any[]; folders: any[] }>;
+}
+
+let driveCache: DriveCache = {
+  storage: null,
+  activities: null,
+  analytics: null,
+  dataByMode: {}
+};
+
+export function clearDriveCache() {
+  driveCache = {
+    storage: null,
+    activities: null,
+    analytics: null,
+    dataByMode: {}
+  };
+}
+
+function getCacheKey(mode: string, folder: string | null, searchQuery: string): string {
+  if (mode === 'search') return `search:${searchQuery}`;
+  if (mode === 'overview') return 'overview';
+  if (mode === 'recent') return 'recent';
+  if (mode === 'favorites') return 'favorites';
+  if (mode === 'trash') return 'trash';
+  if (mode === 'storage') return 'storage';
+  return `${mode}:${folder || 'root'}`;
+}
+
 export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
   const { user, token } = useAuthStore();
   const firstName = user?.name?.split(' ')[0] || user?.email?.split('@')[0] || 'there';
-  
-  const [storage, setStorage] = useState({ totalBytes: 0, breakdown: { documents: 0, images: 0, videos: 0, other: 0 }});
-  const [activities, setActivities] = useState<any[]>([]);
-  
-  const [files, setFiles] = useState<any[]>([]);
-  const [folders, setFolders] = useState<any[]>([]);
+  const [searchParams] = useSearchParams();
+  const searchQuery = searchParams.get('q') || '';
   
   const [currentFolder, setCurrentFolder] = useState<string | null>(null);
+
+  // Check if we have cached data for the initial mount of this mode
+  const initialKey = getCacheKey(mode, null, searchQuery);
+  const cachedModeData = driveCache.dataByMode[initialKey];
+  const hasCachedData = mode === 'overview'
+    ? driveCache.analytics !== null
+    : mode === 'storage'
+    ? driveCache.storage !== null
+    : cachedModeData !== undefined;
+
+  const [storage, setStorage] = useState(() => driveCache.storage || { totalBytes: 0, breakdown: { documents: 0, images: 0, videos: 0, other: 0 }});
+  const [activities, setActivities] = useState<any[]>(() => driveCache.activities || []);
+  const [analytics, setAnalytics] = useState<any>(() => driveCache.analytics || null);
+  
+  const [files, setFiles] = useState<any[]>(() => cachedModeData?.files || []);
+  const [folders, setFolders] = useState<any[]>(() => cachedModeData?.folders || []);
   const [breadcrumbs, setBreadcrumbs] = useState<Breadcrumb[]>([{ id: null, name: 'My Cloud' }]);
   
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
@@ -97,63 +143,115 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
       cancelSource: t.cancelSource
     }));
   const [isDragging, setIsDragging] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
   
-  const [analytics, setAnalytics] = useState<any>(null);
+  // Start with isLoading = false if we already have cached data, eliminating menu-switching loaders
+  const [isLoading, setIsLoading] = useState(() => !hasCachedData);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
-  const [searchParams] = useSearchParams();
-  const searchQuery = searchParams.get('q') || '';
+  const activeFetchKeyRef = useRef('');
 
-  const fetchData = async () => {
+  const invalidateCaches = () => {
+    driveCache.dataByMode = {};
+    driveCache.storage = null;
+    driveCache.analytics = null;
+    driveCache.activities = null;
+  };
+
+  const fetchData = async (isManualRefresh = false, isBackground = false) => {
     if (!token) return;
     const config = { headers: { Authorization: `Bearer ${token}` } };
-    setIsLoading(true);
+    const currentKey = getCacheKey(mode, currentFolder, searchQuery);
+    activeFetchKeyRef.current = currentKey;
+    const hasData = mode === 'overview'
+      ? driveCache.analytics !== null
+      : mode === 'storage'
+      ? driveCache.storage !== null
+      : driveCache.dataByMode[currentKey] !== undefined;
+
+    // Only activate blocking loading state if no cached data exists for this view
+    // Background and manual refresh NEVER block the UI or trigger skeletons
+    if (!hasData && !isBackground && !isManualRefresh) {
+      setIsLoading(true);
+    }
+    if (isBackground || isManualRefresh) {
+      setIsRefreshing(true);
+    }
     try {
       if (mode === 'search') {
         if (!searchQuery) {
-          setFiles([]);
-          setFolders([]);
+          driveCache.dataByMode[currentKey] = { files: [], folders: [] };
+          if (activeFetchKeyRef.current === currentKey) {
+            setFiles([]);
+            setFolders([]);
+          }
         } else {
           const res = await axios.get(`http://localhost:3000/api/search?q=${encodeURIComponent(searchQuery)}`, config);
-          setFiles(res.data.files || []);
-          setFolders(res.data.folders || []);
+          const f = res.data.files || [];
+          const fo = res.data.folders || [];
+          driveCache.dataByMode[currentKey] = { files: f, folders: fo };
+          if (activeFetchKeyRef.current === currentKey) {
+            setFiles(f);
+            setFolders(fo);
+          }
         }
       } else if (mode === 'shared' && !currentFolder) {
         const res = await axios.get(`http://localhost:3000/api/shares/shared-with-me`, config);
-        setFiles(res.data.files || []);
-        setFolders(res.data.folders || []);
+        const f = res.data.files || [];
+        const fo = res.data.folders || [];
+        driveCache.dataByMode[currentKey] = { files: f, folders: fo };
+        if (activeFetchKeyRef.current === currentKey) {
+          setFiles(f);
+          setFolders(fo);
+        }
       } else if (mode === 'recent') {
         const [activityRes, filesRes] = await Promise.all([
           axios.get('http://localhost:3000/api/activity', config),
           axios.get(`http://localhost:3000/api/files?recent=true`, config)
         ]);
-        setActivities(activityRes.data);
-        setFiles(filesRes.data);
-        setFolders([]);
+        driveCache.activities = activityRes.data;
+        driveCache.dataByMode[currentKey] = { files: filesRes.data, folders: [] };
+        if (activeFetchKeyRef.current === currentKey) {
+          setActivities(activityRes.data);
+          setFiles(filesRes.data);
+          setFolders([]);
+        }
       } else if (mode === 'favorites') {
         const [filesRes, foldersRes] = await Promise.all([
           axios.get(`http://localhost:3000/api/files?isFavorite=true`, config),
           axios.get(`http://localhost:3000/api/folders?isFavorite=true`, config)
         ]);
-        setFiles(filesRes.data);
-        setFolders(foldersRes.data);
+        driveCache.dataByMode[currentKey] = { files: filesRes.data, folders: foldersRes.data };
+        if (activeFetchKeyRef.current === currentKey) {
+          setFiles(filesRes.data);
+          setFolders(foldersRes.data);
+        }
       } else if (mode === 'trash') {
         const trashRes = await axios.get('http://localhost:3000/api/trash', config);
-        setFiles(trashRes.data.files || []);
-        setFolders(trashRes.data.folders || []);
+        const f = trashRes.data.files || [];
+        const fo = trashRes.data.folders || [];
+        driveCache.dataByMode[currentKey] = { files: f, folders: fo };
+        if (activeFetchKeyRef.current === currentKey) {
+          setFiles(f);
+          setFolders(fo);
+        }
       } else if (mode === 'overview') {
         const [storageRes, activityRes, analyticsRes] = await Promise.all([
           axios.get('http://localhost:3000/api/storage/summary', config),
           axios.get('http://localhost:3000/api/activity', config),
           axios.get('http://localhost:3000/api/analytics/dashboard', config)
         ]);
-        setStorage(storageRes.data);
-        setActivities(activityRes.data);
-        setAnalytics(analyticsRes.data);
-        setFiles([]);
-        setFolders([]);
+        driveCache.storage = storageRes.data;
+        driveCache.activities = activityRes.data;
+        driveCache.analytics = analyticsRes.data;
+        driveCache.dataByMode[currentKey] = { files: [], folders: [] };
+        if (activeFetchKeyRef.current === currentKey) {
+          setStorage(storageRes.data);
+          setActivities(activityRes.data);
+          setAnalytics(analyticsRes.data);
+          setFiles([]);
+          setFolders([]);
+        }
       } else {
         const [storageRes, activityRes, filesRes, foldersRes] = await Promise.all([
           axios.get('http://localhost:3000/api/storage/summary', config),
@@ -162,18 +260,42 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
           axios.get(`http://localhost:3000/api/folders?parentFolder=${currentFolder || 'null'}`, config)
         ]);
         if (!currentFolder) {
-          setStorage(storageRes.data);
-          setActivities(activityRes.data);
+          driveCache.storage = storageRes.data;
+          driveCache.activities = activityRes.data;
         }
-        setFiles(filesRes.data);
-        setFolders(foldersRes.data);
+        driveCache.dataByMode[currentKey] = { files: filesRes.data, folders: foldersRes.data };
+        if (activeFetchKeyRef.current === currentKey) {
+          if (!currentFolder) {
+            setStorage(storageRes.data);
+            setActivities(activityRes.data);
+          }
+          setFiles(filesRes.data);
+          setFolders(foldersRes.data);
+        }
       }
     } catch (err) {
       console.error('Failed to fetch data', err);
     } finally {
-      setIsLoading(false);
+      if (activeFetchKeyRef.current === currentKey) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
     }
   };
+
+  const refresh = useCallback(async () => {
+    setIsRefreshing(true);
+    await fetchData(false, true);
+    setIsRefreshing(false);
+  }, [mode, currentFolder, searchQuery, token]);
+
+  useEffect(() => {
+    const handleGlobalRefresh = () => {
+      refresh();
+    };
+    window.addEventListener('cloudvault-refresh', handleGlobalRefresh);
+    return () => window.removeEventListener('cloudvault-refresh', handleGlobalRefresh);
+  }, [refresh]);
 
   useEffect(() => {
     fetchData();
@@ -193,6 +315,13 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
 
   useEffect(() => {
     if (mode === 'overview' || mode === 'files' || mode === 'shared') {
+      const folderKey = getCacheKey(mode, currentFolder, searchQuery);
+      const cached = driveCache.dataByMode[folderKey];
+      if (cached) {
+        setFiles(cached.files);
+        setFolders(cached.folders);
+        setIsLoading(false);
+      }
       fetchData();
     }
   }, [currentFolder]);
@@ -224,7 +353,7 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
   const addFilesToQueue = (fileList: FileList | File[]) => {
     if (!fileList || (fileList as any).length === 0) return;
     useTransferStore.getState().uploadFiles(fileList, currentFolder, () => {
-      fetchData();
+      fetchData(false, true);
     });
   };
 
@@ -312,7 +441,7 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
       });
       setShowDeleteModal(false);
       setDeleteFileTarget(null);
-      fetchData();
+      fetchData(false, true);
     } catch (err) {
       alert('Failed to delete file');
     }
@@ -334,7 +463,7 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
       });
       setShowRenameModal(false);
       setRenameFileTarget(null);
-      fetchData();
+      fetchData(false, true);
     } catch (err: any) {
       alert(err.response?.data?.message || 'Failed to rename file');
     }
@@ -347,7 +476,7 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
       await axios.delete(`http://localhost:3000/api/folders/${folderId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      fetchData();
+      fetchData(false, true);
     } catch (err) {
       alert('Failed to delete folder');
     }
@@ -359,7 +488,7 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
       await axios.patch(`http://localhost:3000/api/${type}s/${id}/restore`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      fetchData();
+      fetchData(false, true);
     } catch (err) {
       alert(`Failed to restore ${type}`);
     }
@@ -372,7 +501,7 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
       await axios.delete(`http://localhost:3000/api/${type}s/${id}/permanent`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      fetchData();
+      fetchData(false, true);
     } catch (err) {
       alert(`Failed to permanently delete ${type}`);
     }
@@ -384,7 +513,7 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
       await axios.patch(`http://localhost:3000/api/files/${fileId}`, { isFavorite: !isFavorite }, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      fetchData();
+      fetchData(false, true);
     } catch (err) {}
   };
 
@@ -397,7 +526,7 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
       });
       setNewFolderName('');
       setShowNewFolderModal(false);
-      fetchData();
+      fetchData(false, true);
     } catch (err: any) {
       alert(err.response?.data?.message || 'Failed to create folder');
     }
@@ -450,12 +579,12 @@ export function useCloudDrive({ mode = 'overview' }: { mode?: string }) {
     showDeleteModal, setShowDeleteModal, deleteFileTarget,
     showPreviewModal, setShowPreviewModal, previewFile, previewContent, previewLoading, previewError,
     shareModalTarget, setShareModalTarget,
-    uploadTasks, downloadTasks, isDragging, isLoading,
+    uploadTasks, downloadTasks, isDragging, isLoading, isRefreshing,
     fileInputRef, overallState, overallProgress,
     handleUploadClick, handleFileUpload, handleDragOver, handleDragLeave, handleDrop, cancelUpload, cancelDownload,
     handleDownload, openPreview, closePreview, confirmDeleteFile, executeDeleteFile,
     openRenameModal, executeRename, handleDeleteFolder, handleRestore, handlePermanentDelete,
     handleToggleFavorite, handleCreateFolder, handleOpenFolder, handleNavigateBreadcrumb, toggleSelection,
-    formatBytes, calculatePercentage, isAnimating, dashOffset, setActiveMenu
+    formatBytes, calculatePercentage, isAnimating, dashOffset, setActiveMenu, refresh
   };
 }

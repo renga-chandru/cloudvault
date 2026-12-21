@@ -52,6 +52,7 @@ export default function ProminentTransferCard() {
 
   return (
     <div
+      id="prominent-transfer-card"
       className="fixed bottom-5 right-5 z-50 w-[92vw] max-w-[400px] bg-surface-container-low/95 border border-primary/30 rounded-3xl shadow-[0_12px_40px_rgba(0,0,0,0.65),0_0_24px_rgba(0,229,255,0.15)] backdrop-blur-2xl overflow-hidden animate-in slide-in-from-bottom-6 duration-300 select-none"
       role="dialog"
       aria-labelledby="transfer-modal-title"
@@ -112,7 +113,7 @@ export default function ProminentTransferCard() {
                 }`}
               >
                 <span className="truncate max-w-[90px]">{task.fileName}</span>
-                <span className="font-metric-mono-lg text-[11px] font-bold">
+                <span className="font-metric-mono-lg tabular-nums text-[11px] font-bold">
                   {task.state === 'SUCCESS' ? '✓' : `${task.progress ?? 0}%`}
                 </span>
               </button>
@@ -144,22 +145,44 @@ export default function ProminentTransferCard() {
         </h3>
 
         {/* Byte Telemetry */}
-        <div className="flex items-center gap-2 text-on-surface-variant font-label-mono text-body-sm mb-4">
+        <div className="flex items-center gap-2 text-on-surface-variant font-label-mono text-body-sm mb-3">
           {activeTask.totalBytes && activeTask.totalBytes > 0 ? (
             <>
-              <span>{formatBytes(activeTask.bytesTransferred)}</span>
+              <span className="tabular-nums">{formatBytes(activeTask.bytesTransferred)}</span>
               <span className="opacity-50">/</span>
-              <span>{formatBytes(activeTask.totalBytes)}</span>
+              <span className="tabular-nums">{formatBytes(activeTask.totalBytes)}</span>
             </>
           ) : (
-            <span>{formatBytes(activeTask.bytesTransferred)} transferred</span>
+            <span className="tabular-nums">{formatBytes(activeTask.bytesTransferred)} transferred</span>
           )}
           {activeTask.speedBps && activeTask.speedBps > 0 && isTransferring && (
             <>
               <span className="opacity-30">•</span>
-              <span className="text-primary font-medium">{formatBytes(activeTask.speedBps)}/s</span>
+              <span className="text-primary font-medium tabular-nums">{formatBytes(activeTask.speedBps)}/s</span>
             </>
           )}
+        </div>
+
+        {/* Synchronized Linear Progress Bar Indicator */}
+        <div 
+          className="w-full max-w-[300px] h-1.5 bg-surface-container-highest/80 rounded-full overflow-hidden mb-4 border border-surface-container-highest/40"
+          role="progressbar"
+          aria-valuenow={activeTask.progress ?? (isCompleted ? 100 : 0)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div 
+            className={`h-full rounded-full transition-all duration-300 ease-out ${
+              isError 
+                ? 'bg-error' 
+                : isCompleted 
+                ? 'bg-primary' 
+                : 'bg-primary shadow-[0_0_8px_rgba(0,210,234,0.40)]'
+            }`}
+            style={{ 
+              width: `${Math.min(100, Math.max(0, activeTask.progress ?? (isCompleted ? 100 : 0)))}%` 
+            }}
+          />
         </div>
 
         {/* Status Label / Action Controls */}

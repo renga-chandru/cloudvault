@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import CloudVaultLoader from './CloudVaultLoader';
+import FilesGridSkeleton from './skeletons/FilesGridSkeleton';
+import { useSmartLoading } from '../hooks/useSmartLoading';
 
 type ViewMode = 'grid' | 'list';
 type SortField = 'name' | 'date' | 'size';
@@ -101,6 +102,18 @@ export default function FilesGrid({ drive, emptyState }: FilesGridProps) {
 
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // Track folder transitions to guarantee genuine folder navigation renders FilesGridSkeleton
+  // rather than displaying stale items from the previous directory while the fetch is in flight.
+  const [prevFolder, setPrevFolder] = useState<string | null | undefined>(drive.currentFolder);
+  const [isNavigatingFolder, setIsNavigatingFolder] = useState(false);
+
+  if (drive.currentFolder !== prevFolder) {
+    setPrevFolder(drive.currentFolder);
+    setIsNavigatingFolder(true);
+  } else if (!isLoading && isNavigatingFolder) {
+    setIsNavigatingFolder(false);
+  }
+
   const handleViewModeChange = (mode: ViewMode) => {
     setViewMode(mode);
     try {
@@ -171,6 +184,11 @@ export default function FilesGrid({ drive, emptyState }: FilesGridProps) {
   });
 
   const totalItems = sortedFolders.length + sortedFiles.length;
+  const isBlockingLoading = isLoading && (totalItems === 0 || isNavigatingFolder);
+  const showSkeleton = useSmartLoading(isBlockingLoading, {
+    immediate: true,
+    minVisibleMs: 300
+  });
 
   return (
     <div ref={containerRef} className="flex flex-col gap-5 pb-32">
@@ -207,9 +225,23 @@ export default function FilesGrid({ drive, emptyState }: FilesGridProps) {
         {/* View Switcher & Sort Toolbar */}
         <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
           {/* Item Count Metric */}
-          <span className="font-label-mono text-caption text-on-surface-variant hidden md:inline-block pr-1 select-none">
+          <span className="font-label-mono tabular-nums text-caption text-on-surface-variant hidden md:inline-block pr-1 select-none">
             {totalItems} {totalItems === 1 ? 'item' : 'items'}
           </span>
+
+          {/* Refresh Files Action Button */}
+          <button
+            type="button"
+            id="files-refresh-button"
+            onClick={() => drive.refresh?.()}
+            className="p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary border border-border-subtle/50 bg-surface-container-low flex items-center justify-center"
+            aria-label="Refresh files"
+            title="Refresh files"
+          >
+            <span className={`material-symbols-outlined text-[18px] transition-transform duration-300 ${drive.isRefreshing ? 'animate-spin text-primary' : ''}`}>
+              refresh
+            </span>
+          </button>
 
           {/* Sort Selector Dropdown */}
           <div className="flex items-center bg-surface-container-low rounded-lg p-0.5 border border-border-subtle/50">
@@ -279,20 +311,24 @@ export default function FilesGrid({ drive, emptyState }: FilesGridProps) {
       </div>
 
       {/* Main Content Area */}
-      {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-24 min-h-[50vh]" aria-live="polite">
-          <CloudVaultLoader size={76} label="Loading files and folders..." />
-          <span className="sr-only">Loading files and folders...</span>
-        </div>
+      {showSkeleton ? (
+        <FilesGridSkeleton viewMode={viewMode} isNavigatingFolder={isNavigatingFolder} />
       ) : totalItems === 0 ? (
         emptyState
-      ) : viewMode === 'grid' ? (
-        /* GRID VIEW LAYOUT */
-        <div className="flex flex-col gap-6">
-          {/* Folders Section in Grid */}
-          {sortedFolders.length > 0 && (
-            <section aria-label="Folders">
-              <h2 className="font-headline-sm text-body-sm text-on-surface-variant font-medium mb-3 select-none">
+      ) : (
+        <div className={`relative transition-opacity duration-200 ${isLoading ? 'opacity-85 pointer-events-none' : 'opacity-100'}`}>
+          {isLoading && (
+            <div className="absolute -top-3 left-0 right-0 h-0.5 bg-primary/20 overflow-hidden rounded-full z-10">
+              <div className="h-full w-1/3 bg-primary animate-[vaultShimmer_1.4s_ease-in-out_infinite] rounded-full" />
+            </div>
+          )}
+          {viewMode === 'grid' ? (
+            /* GRID VIEW LAYOUT */
+            <div className="flex flex-col gap-6">
+              {/* Folders Section in Grid */}
+              {sortedFolders.length > 0 && (
+                <section aria-label="Folders">
+                  <h2 className="font-headline-sm text-body-sm text-on-surface-variant font-medium mb-3 select-none">
                 Folders ({sortedFolders.length})
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
@@ -918,6 +954,8 @@ export default function FilesGrid({ drive, emptyState }: FilesGridProps) {
               );
             })}
           </div>
+        </div>
+      )}
         </div>
       )}
     </div>
